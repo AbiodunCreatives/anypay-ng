@@ -32,55 +32,54 @@ All pure logic modules are complete with 100% branch coverage:
 - **Scripts** — `scripts/dryrun-mainnet.ts` (simulate-only, no signing)
 - **README.md** — full setup, How CoinGecko API is used, How Solana is used, liquidity thresholds + rationale
 
+### ✅ Phase 10 (partial) — 121 tests passing
+- **`src/lib/liquidity/copy.ts`** — all 15 stop/caution codes mapped to badge + UX copy line, `interpolate()`, `stopReason()` helpers. Wire this into `CheckoutClient.tsx`'s token list rendering.
+- **`tests/fixtures/coingecko/*.json`** — 8 fixture files: `simple-price-ngn.json` (live-recorded), `simple-price-stale.json`, `wallet-balances-shopper.json` (synthetic with SORACAT/WOJAK/unpriced), `tokens-multi-sol-usdc.json` (live), `tokens-multi-soracat.json` (live — NOTE: SORACAT graduated Oct 2026, now price_usd=null, completed=true), `token-price-sol.json` (live), `token-info-sol.json` (live), `error-429.json`, `error-10005.json`
+- **`tests/fixtures/jupiter/`** — `build-sol-usdc.json` (synthetic shape), `build-no-route-400.json`
+- **`tests/fixtures/rpc/`** — `getTransaction-success.json`, `getTransaction-meta-err.json`
+- **`tests/msw/handlers.ts`** — MSW v2 handlers for all CoinGecko + Jupiter endpoints, `makeCg429ThenSuccess()`, `makeCg429Always()`
+- **`tests/setup.ts`** — vitest global setup (mocks `server-only`, sets dummy env vars)
+- **`tests/unit/coingecko.client.test.ts`** — 23 tests: all 7 CG endpoints, 429→retry, 429×3→CG_UNAVAILABLE, 10005→CG_PLAN_RESTRICTED, RATE_STALE, key-not-in-errors, SORACAT canonical verdict, unpriced NO_PRICE
+- **`tests/unit/inspectTx.test.ts`** — 10 tests: valid direct-USDC tx passes, 8 negative cases (wrong shopper, wrong amount, wrong memo, wrong ATA, wrong reference, Jupiter swap on direct plan, unknown program, no transfer, no memo)
+- **`scripts/record-fixtures.ts`** — hits live CoinGecko + Jupiter once, strips wallet addresses, asserts key not in output
+- **MSW downgraded to v2.7.5** (v3 requires Node 22; machine runs Node 20)
+- **Zod schema fix**: `last_trade_timestamp` made optional in `TokenMultiAttributesSchema` (live API omits it for major tokens like SOL/USDC)
+
 ---
 
 ## What still needs to be done
 
-### Phase 10 — Tests and smoke tests (PRIORITY — needed for Gate 10)
+### Phase 10 (remaining) — Tests
 
-The codebase needs **MSW fixtures** and **integration tests**. The spec is in `.kiro/skills/pay-any-token-checkout/references/smoke-tests.md`. Key things needed:
+1. **Wire `copy.ts` into the checkout UI** — in `app/pay/[paymentId]/CheckoutClient.tsx`, import `stopReason` from `@/lib/liquidity/copy` and use it to render the badge and explanation line under each stopped/cautioned token in the token list. Currently the UI probably shows raw stop codes.
 
-1. **CoinGecko MSW fixtures** (`tests/fixtures/coingecko/`) — record from live API once keys are available:
-   - `simple-price-ngn.json` — fiat rate response
-   - `wallet-balances-shopper.json` — wallet balances (note: record how native SOL appears, see coingecko-api.md §3)
-   - `tokens-multi-sol-usdc.json` — SOL and USDC token data
-   - `tokens-multi-soracat.json` — SORACAT thin token (use the doc fixture values)
-   - `token-price-sol.json` — fast price endpoint
-   - `token-info-sol.json` — safety info
-   - `rate-limited-429.json` — for retry tests
-   - `plan-restricted-10005.json` — for fallback tests
+2. **`tests/unit/inspectTx.test.ts`** — Add the remaining negative cases from smoke-tests.md that aren't yet covered:
+   - Injected `Approve` / `SetAuthority` instruction → `UNSAFE_TX`
+   - `CloseAccount` to a non-shopper address → `UNSAFE_TX`
+   - Two signers → `UNSAFE_TX`
+   - Decimals wrong (9 instead of 6) → `UNSAFE_TX`
 
-2. **MSW handlers** (`tests/msw/handlers.ts`) — wire fixtures to CoinGecko and Jupiter endpoints
+3. **Integration tests** (`tests/integration/`) — The spec is in `references/smoke-tests.md §A.2`. Key flows:
+   - Idempotency-Key duplicate + 409 on body mismatch
+   - Thin token attempt → 422 `THIN_LIQUIDITY`
+   - SOL attempt (mock Jupiter + mock RPC simulate) → 200 with `transactionBase64`
+   - Submit after `quoteExpiresAt` → 409 `QUOTE_EXPIRED`
+   - Tampered tx → 400 `WALLET_MODIFIED_TX`
+   - Double submit → same signature, `sendTransaction` called once
+   - Status: `meta.err` → `failed`, public view never paid
+   - Status: null + block height past → `failed` / `BLOCKHASH_EXPIRED`
+   - Status: confirmed + verify mismatch → `failed` (not confirmed)
+   - Status: confirmed + verify ok → `confirmed`
 
-3. **CoinGecko unit tests** (`tests/unit/coingecko.client.test.ts`):
-   - Happy path for each endpoint
-   - 429 → retry → success
-   - `10005` → falls back to RPC discovery
-   - `null` price_usd handled
-   - Stale `last_updated_at` → `RATE_STALE` error
+4. **Localnet tests** (`scripts/setup-localnet.ts`, `tests/integration/localnet.test.ts`) — requires Agave CLI (`solana-test-validator`). See smoke-tests.md §A.3.
 
-4. **Liquidity copy** (`src/lib/liquidity/copy.ts`) — maps stop codes to UX copy strings (from `references/ux-copy.md`). Wire this into the checkout UI's `stopReason()` function.
+5. **`scripts/record-fixtures.ts` with DRYRUN_SHOPPER** — Once Abiodun sets `DRYRUN_SHOPPER` in `.env.local`, re-run:
+   ```bash
+   COINGECKO_API_KEY=... JUPITER_API_KEY=... DRYRUN_SHOPPER=<pubkey> pnpm tsx scripts/record-fixtures.ts
+   ```
+   This will also record `wallet-balances-shopper.json` and the Jupiter `/build` fixture.
 
-5. **inspectTx unit tests** (`tests/unit/inspectTx.test.ts`):
-   - Valid transaction passes
-   - Injected `Approve` instruction fails with `UNSAFE_TX`
-   - Wrong recipient amount fails
-   - Wrong memo fails
-   - Unknown program fails
-   - Extra signer fails
-
-6. **State machine service integration tests** (`tests/integration/`):
-   - Full flow: create → attempt → submit → confirm (direct-USDC, localnet)
-   - Tampered message → `WALLET_MODIFIED_TX`
-   - Expired quote → `QUOTE_EXPIRED`
-   - Double submit returns same signature
-   - Not-landed after blockhash expiry → `failed` + retry allowed
-
-7. **`scripts/record-fixtures.ts`** — script to hit live CoinGecko endpoints once and save sanitized responses to `tests/fixtures/`
-
-8. **Gate 3 dryrun** — run `pnpm dryrun -- --cg-only` once keys are in `.env.local`
-
-9. **Playwright E2E** (`tests/e2e/`) in fixture mode (`PAYMENTS_MODE=fixture`, `NEXT_PUBLIC_E2E=1`) — the scripted flows in `references/smoke-tests.md §A.4`
+6. **Playwright E2E** (`tests/e2e/`) — See smoke-tests.md §A.4.
 
 ### Phase 11 — Audit
 Run through `.kiro/skills/pay-any-token-checkout/references/audit-checklist.md`. Write findings to `docs/audit.md`. Key items:
@@ -250,17 +249,14 @@ docs/
 ## Next steps (in order)
 
 1. Wait for Abiodun to fill `.env.local` (see `docs/human-steps.md`)
-2. Write `src/lib/liquidity/copy.ts` — stop/caution code → UX copy string mapping
-3. Write `scripts/record-fixtures.ts` — capture live CoinGecko responses
-4. Write `tests/fixtures/coingecko/*.json` — fixtures from live or manually created
-5. Write `tests/msw/handlers.ts` — MSW request handlers
-6. Write `tests/unit/coingecko.client.test.ts` — Gate 3 tests
-7. Write `tests/unit/inspectTx.test.ts` — Gate 5 negative tests
-8. Write `tests/integration/` — full flow on localnet (Gate 6)
-9. Run `pnpm dryrun` with real keys (Gate 5 live check)
-10. Playwright E2E (Gate 8)
-11. Audit (Phase 11)
-12. Run `pnpm preflight` (Gate 10)
-13. Vercel deploy, screenshots, demo script, submission draft
+2. **Wire `copy.ts` into CheckoutClient** — `stopReason()` from `@/lib/liquidity/copy` → token list badge + line
+3. **Complete inspectTx negative cases** — Approve, SetAuthority, CloseAccount non-shopper, extra signer, wrong decimals
+4. **Write integration tests** (`tests/integration/`) — see smoke-tests.md §A.2 and "What still needs to be done" above
+5. Re-run `scripts/record-fixtures.ts` with `DRYRUN_SHOPPER` set to get wallet-balances and Jupiter build fixtures
+6. **Localnet** — `pnpm localnet` (requires `solana-test-validator`)
+7. **Playwright E2E** — after wiring `NEXT_PUBLIC_E2E=1` wallet adapter
+8. **Audit** — `docs/audit.md` per `references/audit-checklist.md`
+9. **`pnpm preflight`** — all gates must be green
+10. Vercel deploy, screenshots, demo script, submission draft
 
 **Deadline: 15 Dec 2026 23:59 UTC. Feature freeze: 13 Dec.**
