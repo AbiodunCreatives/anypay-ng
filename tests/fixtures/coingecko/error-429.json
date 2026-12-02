@@ -1,0 +1,7 @@
+{
+  "status": {
+    "timestamp": "2026-12-02T17:00:00.000Z",
+    "error_code": 429,
+    "error_message": "You've exceeded the Rate Limit. Please try again later."
+  }
+}

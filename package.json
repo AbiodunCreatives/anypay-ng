@@ -46,7 +46,7 @@
     "@vitest/coverage-v8": "2.1.9",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "msw": "3.0.8",
+    "msw": "2.7.5",
     "prettier": "3.10.1",
     "tsx": "4.23.15",
     "typescript": "^5",

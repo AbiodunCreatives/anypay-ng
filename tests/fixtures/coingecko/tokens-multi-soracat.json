@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "id": "solana_2g4LS3y2myPe6vj9wTvoBE1wKqxvhnZPoZA9QU9upump",
+      "type": "token",
+      "attributes": {
+        "address": "2g4LS3y2myPe6vj9wTvoBE1wKqxvhnZPoZA9QU9upump",
+        "name": "SORACAT",
+        "symbol": "SORACAT",
+        "decimals": 6,
+        "image_url": "https://assets.geckoterminal.com/o6djbxjg7ne8k1swjpybmdvtu11s",
+        "coingecko_coin_id": null,
+        "total_supply": "1000000000000000.0",
+        "normalized_total_supply": "1000000000.0",
+        "price_usd": null,
+        "fdv_usd": null,
+        "total_reserve_in_usd": "791.85315024538895993124554888",
+        "volume_usd": {
+          "h24": "0.0"
+        },
+        "market_cap_usd": null,
+        "launchpad_details": {
+          "graduation_percentage": 100,
+          "completed": true,
+          "completed_at": "2026-10-11T01:39:11.000Z",
+          "migrated_destination_pool_address": "A7aL54GWNMdGDiYabUmaRVJVzR9oDqQ4U58AGXRinAHt"
+        }
+      },
+      "relationships": {
+        "top_pools": {
+          "data": []
+        }
+      }
+    }
+  ],
+  "included": []
+}

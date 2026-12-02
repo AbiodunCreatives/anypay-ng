@@ -1,0 +1,7 @@
+{
+  "status": {
+    "timestamp": "2026-12-02T17:00:00.000Z",
+    "error_code": 10005,
+    "error_message": "This endpoint is restricted to users who have an Analyst API plan or higher."
+  }
+}

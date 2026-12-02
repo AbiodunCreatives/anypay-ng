@@ -1,0 +1,63 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "slot": 350001000,
+    "blockTime": 1796153600,
+    "transaction": {
+      "signatures": ["4hXTCkRzt9WyecNzV1XPgCDfGAZzQKNxLXgynz5QDuWJ1ApxkB7HoAWXqJFBiLVnuvz5JKKuDMgCWEoFKkHSKfA"],
+      "message": {
+        "accountKeys": [
+          { "pubkey": "SHOPPER_WALLET_PLACEHOLDER", "signer": true, "writable": true, "source": "transaction" },
+          { "pubkey": "MERCHANT_USDC_ATA_PLACEHOLDER", "signer": false, "writable": true, "source": "transaction" }
+        ],
+        "instructions": [
+          {
+            "program": "spl-token",
+            "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "parsed": {
+              "type": "transferChecked",
+              "info": {
+                "source": "SHOPPER_USDC_ATA_PLACEHOLDER",
+                "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                "destination": "MERCHANT_USDC_ATA_PLACEHOLDER",
+                "authority": "SHOPPER_WALLET_PLACEHOLDER",
+                "tokenAmount": { "amount": "11002553", "decimals": 6, "uiAmountString": "11.002553" }
+              }
+            }
+          },
+          {
+            "program": "spl-memo",
+            "programId": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+            "parsed": "anypay:PAYMENT_ID_PLACEHOLDER:ATTEMPT_ID_PLACEHOLDER"
+          }
+        ],
+        "recentBlockhash": "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"
+      }
+    },
+    "meta": {
+      "err": null,
+      "fee": 5000,
+      "preBalances": [2000000000, 0],
+      "postBalances": [1927495000, 0],
+      "preTokenBalances": [
+        {
+          "accountIndex": 1,
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "MERCHANT_WALLET_PLACEHOLDER",
+          "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "uiTokenAmount": { "amount": "0", "decimals": 6, "uiAmountString": "0" }
+        }
+      ],
+      "postTokenBalances": [
+        {
+          "accountIndex": 1,
+          "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          "owner": "MERCHANT_WALLET_PLACEHOLDER",
+          "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "uiTokenAmount": { "amount": "11002553", "decimals": 6, "uiAmountString": "11.002553" }
+        }
+      ]
+    }
+  }
+}

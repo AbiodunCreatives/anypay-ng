@@ -62,7 +62,7 @@ export const TokenMultiAttributesSchema = z.object({
   total_reserve_in_usd: dec,
   volume_usd: z.object({ h24: dec }).nullable().optional(),
   market_cap_usd: dec.optional(),
-  last_trade_timestamp: dec,
+  last_trade_timestamp: dec.optional(),
   launchpad_details: LaunchpadDetailsSchema,
 });
 export type TokenMultiAttributes = z.infer<typeof TokenMultiAttributesSchema>;
