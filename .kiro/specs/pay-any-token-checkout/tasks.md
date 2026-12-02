@@ -1,0 +1,47 @@
+# Implementation plan
+
+Each task's acceptance check is the matching GATE in SKILL.md. Requirement refs in brackets.
+
+- [ ] 1. Bootstrap the repo and tooling (SKILL Phase 1)
+  - Next.js 16 + TS strict, pinned deps, env schema, .gitignore, .env.example, pre-commit secret hook
+  - _Gate 1. [R5.1]_
+- [ ] 2. Money utilities and the payment state machine (Phase 2)
+  - [ ] 2.1 `money/fiat.ts`, `money/units.ts`, `money/format.ts` + unit tests (100% branches)
+  - [ ] 2.2 `payments/stateMachine.ts` transition table + tests for every legal and illegal transition
+  - [ ] 2.3 `PaymentStore` interface + memory/file/redis adapters, locks, idempotency
+  - _Gate 2. [R1.4, R4.3]_
+- [ ] 3. CoinGecko client (Phase 3)
+  - [ ] 3.1 zod schemas for the 7 endpoints in `references/coingecko-api.md`
+  - [ ] 3.2 cache, single-flight, token bucket 400/min, backoff, error mapping
+  - [ ] 3.3 `scripts/record-fixtures.ts` + synthetic fixtures (SORACAT thin token)
+  - _Gate 3. [R1.1–1.3, R2.1]_
+- [ ] 4. Discovery and liquidity rules (Phase 4)
+  - [ ] 4.1 `solana/balances.ts` (RPC truth, both token programs) merged with CG data
+  - [ ] 4.2 `liquidity/rules.ts` pure + boundary tests, `liquidity/copy.ts`
+  - [ ] 4.3 `GET /api/payments/[id]/tokens`
+  - _Gate 4. [R2.1–2.3]_
+- [ ] 5. Quote, build, inspect, simulate (Phase 5)
+  - [ ] 5.1 Jupiter `/build` client + schemas + queue (1 RPS)
+  - [ ] 5.2 input sizing loop
+  - [ ] 5.3 `buildPaymentTx.ts` (from `references/code`), size check, Plan B fallback
+  - [ ] 5.4 `inspectTx.ts` + negative tests
+  - [ ] 5.5 pre-sign simulation with merchant delta, CU sizing
+  - [ ] 5.6 `POST /api/payments/[id]/attempts`, `scripts/dryrun-mainnet.ts`
+  - _Gate 5. [R3.1–3.2]_
+- [ ] 6. Sign, submit, confirm (Phase 6)
+  - [ ] 6.1 client signTransaction flow + error handling
+  - [ ] 6.2 submit route: hash check, signature check, re-inspect, sigVerify simulation, persist, send
+  - [ ] 6.3 status route: statuses, rebroadcast, expiry, reconciliation by reference
+  - _Gate 6. [R3.3–3.4, R4.3–4.4]_
+- [ ] 7. Verification (Phase 7)
+  - `verify.ts` + fixtures. `onVerified()` is the single confirmed setter
+  - _Gate 7. [R4.1–4.2]_
+- [ ] 8. UI screens (Phase 8): merchant/new, pay/[id], receipt, banners, attribution, a11y
+  - _Gate 8. [R2.4]_
+- [ ] 9. Security hardening (Phase 9): headers, CSP, rate limits, sanitizing, bundle-secret check
+  - _[R5.1–5.2]_
+- [ ] 10. Tests and smoke (Phase 10): unit, integration, localnet, e2e, dry-run, manual §B with Abiodun
+  - _Gate 10_
+- [ ] 11. Audit (Phase 11): `docs/audit.md`, no open High/Critical
+- [ ] 12. README, screenshots, demo script, submission drafts (Phase 13). Human: record, deploy, submit by 15 Dec 23:59 UTC
+  - _[R5.3–5.4]_
