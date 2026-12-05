@@ -71,8 +71,8 @@ export default function HomePage() {
         </div>
         <div className={s.feature}>
           <div className={s.featureIcon}>2</div>
-          <div className={s.featureTitle}>Shopper picks a token</div>
-          <p className={s.featureBody}>Every token in their wallet is checked for live price and deep trading pools before it can pay.</p>
+          <div className={s.featureTitle}>Shopper picks a token and scans</div>
+          <p className={s.featureBody}>Each token is checked for a live price and deep trading pools. No wallet connection: the shopper scans a Solana Pay QR and approves one payment in their wallet.</p>
         </div>
         <div className={s.feature}>
           <div className={s.featureIcon}>3</div>
