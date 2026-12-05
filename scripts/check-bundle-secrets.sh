@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run after `pnpm build`. Fails if anything secret-shaped is in the client bundle (.next/static)
 # or in prerendered HTML. To make the check strong, build with distinctive canary values, e.g.
-#   COINGECKO_API_KEY=CANARY_CG_KEY_0123456789 SOLANA_RPC_URL=https://canary-rpc.example/?api-key=CANARY_RPC_0123456789 pnpm build
+#   set each required env var to a made-up canary string, then run pnpm build
 # and pass them as CANARY_* env vars here; this script then greps for those exact strings too.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
