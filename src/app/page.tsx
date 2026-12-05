@@ -1,84 +1,99 @@
 import Link from "next/link";
-import s from "@/components/ui.module.css";
+import p from "./page.module.css";
+import { Icon, type IconName } from "@/components/Icon";
 import { AppShell } from "@/components/AppShell";
-import { TokenLogo } from "@/components/TokenLogo";
 
-const DEMO_TOKENS = [
-  { sym: "SOL", name: "Solana", badge: "Can pay", cls: s.badgeGo },
-  { sym: "USDC", name: "USD Coin", badge: "Can pay", cls: s.badgeGo },
-  { sym: "BONK", name: "Bonk", badge: "Careful", cls: s.badgeCaution },
-  { sym: "SORA", name: "New launch token", badge: "Can't pay", cls: s.badgeStop },
+const STEPS: { icon: IconName; title: string; body: string }[] = [
+  { icon: "qr", title: "Set the price in naira", body: "Type the amount on a keypad. You get a QR code and a link to share on WhatsApp." },
+  { icon: "wallet", title: "Your customer scans and pays", body: "They scan with Phantom or Solflare and pay with any liquid Solana token. No wallet connect." },
+  { icon: "swap", title: "One approval, one swap", body: "The token is swapped to USDC inside a single transaction. Thin tokens are blocked before they can pay." },
+  { icon: "bank", title: "Naira lands in your bank", body: "PAJ Cash pays out the naira to your verified bank account. You never hold crypto." },
 ];
 
 export default function HomePage() {
   return (
     <AppShell
       wide
-      right={<Link href="/merchant/new" className={`${s.btn} ${s.btnGhost} ${s.btnAuto}`} style={{ height: 40, fontSize: 14 }}>Create a link</Link>}
+      right={<Link href="/merchant/signup" className={p.signIn}>Sign in</Link>}
     >
-      <section className={s.landing}>
-        <div>
-          <p className={s.eyebrow}>Checkout for Nigerian merchants</p>
-          <h1 className={s.display} style={{ marginTop: 12 }}>
-            Price in naira.<br /><span className={s.gradientText}>Get paid in any token.</span>
+      <section className={p.hero}>
+        <div className={p.copy}>
+          <p className={p.eyebrow}>For shops, vendors and freelancers</p>
+          <h1 className={p.title}>
+            Price in naira.<br />
+            <span className={p.mark}>Get paid in any token.</span><br />
+            Naira lands in your bank.
           </h1>
-          <p className={s.lead}>
-            Send a payment link for ₦15,000. Your customer pays with whatever Solana token they hold, and you
-            receive the exact amount in USDC, in one transaction.
+          <p className={p.lead}>
+            Show a QR code. Your customer pays with whatever Solana token they hold, in one approval. You receive naira in your bank account.
           </p>
-          <div className={s.ctaRow}>
-            <Link href="/merchant/new" className={`${s.btn} ${s.btnPrimary}`}>Create a payment link →</Link>
-            <a href="#how" className={`${s.btn} ${s.btnGhost}`}>How it works</a>
+          <div className={p.cta}>
+            <Link href="/merchant/signup" className={p.btnDark}>Start accepting payments</Link>
+            <a href="#how" className={p.btnLight}>How it works</a>
           </div>
-          <div className={s.trust}>
-            <span><span className={s.tick}>✓</span> Exact USDC to the merchant</span>
-            <span><span className={s.tick}>✓</span> Thin tokens blocked automatically</span>
-            <span><span className={s.tick}>✓</span> We never hold your funds</span>
-          </div>
+          <ul className={p.trust}>
+            <li><Icon name="shield" size={18} />No wallet connect for buyers</li>
+            <li><Icon name="shield" size={18} />Thin tokens blocked automatically</li>
+            <li><Icon name="shield" size={18} />We never hold your funds</li>
+          </ul>
         </div>
 
-        <div className={s.mock} aria-hidden>
-          <div className={`${s.card} ${s.cardFlush}`}>
-            <div className={s.hero}>
-              <span className={s.merchant}><span className={s.merchantAvatar}>MP</span>Mama Put Lagos</span>
-              <div className={s.amount}>₦15,000</div>
-              <div className={s.amountSub}>Merchant gets the exact USDC</div>
+        <div className={p.phoneWrap} aria-hidden>
+          <div className={p.phone}>
+            <div className={p.grad}>
+              <span className={p.gradLabel}>Received today</span>
+              <div className={p.gradNum}><small>₦</small>265,000</div>
+              <span className={p.gradSub}>Payouts to GTBank ••4821</span>
             </div>
-            <div className={s.section}>
-              <div className={s.listHead}><span className={s.h2} style={{ fontSize: 15 }}>Pay with</span></div>
-              <div className={s.mockTokens}>
-                {DEMO_TOKENS.map((t) => (
-                  <div key={t.sym} className={s.token} style={{ minHeight: 58, cursor: "default" }}>
-                    <TokenLogo url={null} symbol={t.sym} size={34} />
-                    <div className={s.tokenMain}>
-                      <div className={s.tokenSym}>{t.sym}</div>
-                      <div className={s.tokenName}>{t.name}</div>
-                    </div>
-                    <span className={`${s.badge} ${t.cls}`}>{t.badge}</span>
-                  </div>
-                ))}
-              </div>
+            <div className={p.demoRows}>
+              {[
+                { t: "iPhone 12", w: "Today, 2:14 PM", a: "₦250,000", s: "Naira sent", c: p.sNaira },
+                { t: "Phone case", w: "Today, 1:40 PM", a: "₦15,000", s: "Paid", c: p.sPaid },
+                { t: "Charger", w: "Today, 12:05 PM", a: "₦8,500", s: "Waiting", c: p.sWait },
+              ].map((r) => (
+                <div key={r.t} className={p.demoRow}>
+                  <span className={p.dot} />
+                  <span className={p.rowMain}><b>{r.t}</b><i>{r.w}</i></span>
+                  <span className={p.rowRight}><b>{r.a}</b><em className={r.c}>{r.s}</em></span>
+                </div>
+              ))}
             </div>
           </div>
+          <p className={p.caption}>Example data</p>
         </div>
       </section>
 
-      <section id="how" className={s.features}>
-        <div className={s.feature}>
-          <div className={s.featureIcon}>1</div>
-          <div className={s.featureTitle}>Merchant sets a naira price</div>
-          <p className={s.featureBody}>A live naira-to-USDC rate locks the exact USDC amount you will receive.</p>
+      <section id="how" className={p.how}>
+        <h2 className={p.h2}>How it works</h2>
+        <ol className={p.steps}>
+          {STEPS.map((s, i) => (
+            <li key={s.title} className={p.step}>
+              <span className={p.stepIcon}><Icon name={s.icon} size={22} /></span>
+              <span className={p.stepNum}>0{i + 1}</span>
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className={p.buyer}>
+        <div>
+          <h2 className={p.h2}>Spend any token you hold</h2>
+          <p className={p.lead} style={{ marginTop: 10 }}>
+            Buyers don&apos;t swap or cash out first. Scan the shop&apos;s QR, approve once, done. Prices come from live CoinGecko data, and you&apos;re warned before paying with a token whose market is too thin.
+          </p>
         </div>
-        <div className={s.feature}>
-          <div className={s.featureIcon}>2</div>
-          <div className={s.featureTitle}>Shopper picks a token and scans</div>
-          <p className={s.featureBody}>Each token is checked for a live price and deep trading pools. No wallet connection: the shopper scans a Solana Pay QR and approves one payment in their wallet.</p>
+        <div className={p.chips} aria-hidden>
+          <span className={p.chipGo}>SOL · Can pay</span><span className={p.chipGo}>USDC · Can pay</span>
+          <span className={p.chipCare}>BONK · Careful</span><span className={p.chipStop}>New launch · Can&apos;t pay</span>
         </div>
-        <div className={s.feature}>
-          <div className={s.featureIcon}>3</div>
-          <div className={s.featureTitle}>Paid, verified on Solana</div>
-          <p className={s.featureBody}>The token is exchanged and sent as USDC in one transaction, and only marked paid once confirmed on-chain.</p>
-        </div>
+      </section>
+
+      <section className={p.final}>
+        <h2 className={p.h2}>Ready in about a minute</h2>
+        <Link href="/merchant/signup" className={p.btnDark}>Create your merchant account</Link>
+        <p className={p.fine}>Hackathon build. Naira payouts are simulated (Demo) until PAJ Cash is connected.</p>
       </section>
     </AppShell>
   );

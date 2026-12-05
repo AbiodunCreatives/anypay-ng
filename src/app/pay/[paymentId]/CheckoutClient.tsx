@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import type { PublicPayment } from "@/lib/payments/types";
+import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { TokenListItem, PendingQuote } from "@/lib/payments/service";
 import { AppShell } from "@/components/AppShell";
 import { Attribution } from "@/components/Attribution";
@@ -56,6 +56,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   const [pending, setPending]       = useState<PendingQuote | null>(null);
   const [failCode, setFailCode]     = useState<string | null>(null);
   const [signature, setSignature]   = useState(payment.paidSignature ?? null);
+  const [payout, setPayout]         = useState<PublicPayout | undefined>(payment.payout);
   const [origin, setOrigin]         = useState<string | null>(null);
   const [mobile, setMobile]         = useState(false);
   const [showQr, setShowQr]         = useState(false);
@@ -139,6 +140,22 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
     if (m.length >= 32 && m.length <= 44) { setTokens(null); setExtraMint(m); }
   }, [mintInput]);
 
+  // After a verified payment to a bank-settled merchant, follow the naira payout until it lands.
+  const payoutDone = payout?.status === "COMPLETED" || payout?.status === "ERROR";
+  useEffect(() => {
+    if (status !== "confirmed" || !payment.settlesToBank || payoutDone) return;
+    let live = true;
+    const tick = async () => {
+      try {
+        const r = (await (await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" })).json()) as { payout?: PublicPayout | null };
+        if (live && r.payout) setPayout(r.payout);
+      } catch { /* keep polling */ }
+    };
+    tick();
+    const t = setInterval(tick, 3000);
+    return () => { live = false; clearInterval(t); };
+  }, [status, payment.id, payment.settlesToBank, payoutDone]);
+
   const solscan = signature ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
 
   // ── Confirmed (only after server-side verifyPayment) ───────────────────
@@ -155,6 +172,16 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
             <p className={s.muted}>{merchantName} received {usdc} USDC.</p>
           </div>
           <div className={s.section}>
+            {payment.settlesToBank && (
+              <ol className={s.timeline} style={{ marginTop: 0, marginBottom: 18 }} aria-label="Payment progress">
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Paid on Solana</li>
+                <li className={`${s.tlItem} ${payout?.status === "COMPLETED" ? s.tlDone : s.tlActive}`}>
+                  <span className={s.tlDot}>{payout?.status === "COMPLETED" ? "✓" : ""}</span>
+                  <span>Naira sent to the merchant&apos;s bank{payout?.demo && <span className={s.small} style={{ display: "block" }}>Demo: payout simulated, no real naira moved</span>}</span>
+                </li>
+              </ol>
+            )}
             <div className={s.lines}>
               <div className={s.line}><span className={s.lineLabel}>Merchant</span><span className={s.lineValue}>{merchantName}</span></div>
               <div className={s.line}><span className={s.lineLabel}>Merchant received</span><span className={s.lineValue}>{usdc} USDC</span></div>
@@ -323,6 +350,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Found on Solana</li>
                 <li className={`${s.tlItem} ${s.tlActive}`}><span className={s.tlDot} />Checking the merchant got {usdc} USDC</li>
+                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />Naira sent to the merchant&apos;s bank</li>}
               </ol>
             </div>
           )}

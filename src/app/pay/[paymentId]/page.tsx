@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/payments/store";
 import { toPublicPayment } from "@/lib/payments/service";
+import { refreshPayout } from "@/lib/payouts/service";
+import type { Merchant } from "@/lib/merchants/types";
 import { env } from "@/config/env";
 import { CheckoutClient } from "./CheckoutClient";
 
@@ -10,10 +12,14 @@ export default async function PayPage({ params }: { params: Promise<{ paymentId:
   const payment = await store.getPayment(paymentId);
   if (!payment) notFound();
 
+  const merchant = payment.merchantId ? await store.getKV<Merchant>(`merchant:${payment.merchantId}`) : null;
+  const merchantName = merchant?.businessName ?? env.MERCHANT_NAME;
+  const settled = await refreshPayout(payment);
+
   return (
     <CheckoutClient
-      payment={toPublicPayment(payment)}
-      merchantName={env.MERCHANT_NAME}
+      payment={toPublicPayment(settled, merchantName)}
+      merchantName={merchantName}
       cluster={env.SOLANA_CLUSTER}
     />
   );

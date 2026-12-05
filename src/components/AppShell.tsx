@@ -25,7 +25,7 @@ export function AppShell({
       </header>
       <main className={`${s.main} ${wide ? s.mainWide : ""}`}>{children}</main>
       <footer className={s.footer}>
-        Merchants price in naira · shoppers pay with any liquid Solana token
+        Shops price in naira · buyers pay with any liquid Solana token · naira lands in the shop&apos;s bank
       </footer>
     </div>
   );

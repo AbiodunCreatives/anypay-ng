@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/payments/store";
 import { env } from "@/config/env";
+import { refreshPayout } from "@/lib/payouts/service";
+import type { Merchant } from "@/lib/merchants/types";
 import { Attribution } from "@/components/Attribution";
 import { AppShell } from "@/components/AppShell";
 import { formatUsdc, formatTokenAmount } from "@/lib/money/format";
@@ -10,9 +12,13 @@ import { ReceiptActions } from "./ReceiptActions";
 export default async function ReceiptPage({ params }: { params: Promise<{ paymentId: string }> }) {
   const { paymentId } = await params;
   const store = await getStore();
-  const payment = await store.getPayment(paymentId);
+  const stored = await store.getPayment(paymentId);
   // A receipt exists only for a payment verified on-chain.
-  if (!payment || payment.status !== "confirmed") notFound();
+  if (!stored || stored.status !== "confirmed") notFound();
+  const payment = await refreshPayout(stored);
+  const merchant = payment.merchantId ? await store.getKV<Merchant>(`merchant:${payment.merchantId}`) : null;
+  const merchantName = merchant?.businessName ?? env.MERCHANT_NAME;
+  const payout = payment.payout;
 
   const attempt = payment.paidAttemptId ? await store.getAttempt(payment.paidAttemptId) : null;
   const fmt = (amount: string, frac = 0) => new Intl.NumberFormat("en-NG", {
@@ -26,7 +32,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const solscanUrl = payment.paidSignature
     ? `https://solscan.io/tx/${payment.paidSignature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}`
     : null;
-  const paidAt = new Date(attempt?.updatedAt ?? payment.createdAt).toLocaleString("en-NG", {
+  const paidAt = new Date(payment.paidAt ?? attempt?.updatedAt ?? payment.createdAt).toLocaleString("en-NG", {
     dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
   });
   const paidWith = attempt
@@ -44,15 +50,24 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
           </div>
           <p className={s.eyebrow}>Receipt · Paid ✓</p>
           <div className={s.successAmount}>{fiat}</div>
-          <p className={s.muted}>{env.MERCHANT_NAME} received {usdc} USDC.</p>
+          <p className={s.muted}>{merchantName} received {usdc} USDC.</p>
         </div>
         <div className={s.section}>
           <div className={s.lines}>
-            <div className={s.line}><span className={s.lineLabel}>Merchant</span><span className={s.lineValue}>{env.MERCHANT_NAME}</span></div>
+            <div className={s.line}><span className={s.lineLabel}>Merchant</span><span className={s.lineValue}>{merchantName}</span></div>
             <div className={s.line}><span className={s.lineLabel}>Price</span><span className={s.lineValue}>{fiat}</span></div>
             <div className={s.line}><span className={s.lineLabel}>Merchant received</span><span className={s.lineValue}>{usdc} USDC</span></div>
             {paidWith && <div className={s.line}><span className={s.lineLabel}>Paid with</span><span className={s.lineValue}>{paidWith}</span></div>}
             <div className={s.line}><span className={s.lineLabel}>Rate</span><span className={s.lineValue}>1 USDC = {rate}</span></div>
+            {payout && (
+              <div className={s.line}>
+                <span className={s.lineLabel}>Naira to merchant&apos;s bank</span>
+                <span className={s.lineValue}>
+                  {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Delayed" : "On its way"} · {payout.bankName} ••{payout.accountLast4}
+                  {payout.mode === "mock" && <span className={s.small} style={{ display: "block", fontWeight: 500 }}>Demo: simulated, no real naira moved</span>}
+                </span>
+              </div>
+            )}
             <div className={s.line}><span className={s.lineLabel}>Date</span><span className={s.lineValue}>{paidAt} WAT</span></div>
             <div className={s.line}><span className={s.lineLabel}>Reference</span><span className={`${s.lineValue} ${s.mono}`}>{payment.id.slice(0, 10)}</span></div>
             {payment.paidSignature && (
@@ -62,8 +77,12 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
               </div>
             )}
           </div>
-          <div className={s.btnRow}>
-            {solscanUrl && <a href={solscanUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnPrimary}`}>View on Solscan ↗</a>}
+          <div className={s.help}>
+            <span className={s.helpIcon} aria-hidden>?</span>
+            <span><b>Trouble with your payment?</b>Contact {merchantName} and quote reference {payment.id.slice(0, 10)}.</span>
+          </div>
+          <div className={`${s.btnRow} ${s.noPrint}`}>
+            {solscanUrl && <a href={solscanUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnGhost}`}>View on Solscan ↗</a>}
             <ReceiptActions />
           </div>
           <Attribution />
