@@ -11,7 +11,7 @@ const serverSchema = z.object({
   SOLANA_CLUSTER: z.enum(["mainnet", "devnet", "localnet"]).default("mainnet"),
   USDC_MINT: z.string().optional(),
   MERCHANT_WALLET: z.string().min(32),
-  MERCHANT_NAME: z.string().default("Hanga Frames"),
+  MERCHANT_NAME: z.string().default("AnyPay Demo Shop"),
   MERCHANT_DEFAULT_CURRENCY: z.string().default("ngn"),
   MERCHANT_ADMIN_TOKEN: z.string().min(16),
   APP_ORIGIN: z.string().url().default("http://localhost:3000"),

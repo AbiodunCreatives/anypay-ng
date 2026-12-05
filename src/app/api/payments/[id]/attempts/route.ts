@@ -1,7 +1,7 @@
 export const runtime = "nodejs";
 import { z } from "zod";
 import { createAttempt } from "@/lib/payments/service";
-import { errorResponse, PAYMENT_ID_RE } from "@/lib/security/headers";
+import { errorResponse, hasForeignOrigin, PAYMENT_ID_RE } from "@/lib/security/headers";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 
 const CreateAttemptSchema = z.object({
@@ -13,6 +13,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!PAYMENT_ID_RE.test(id)) return errorResponse("INVALID_PAYMENT_ID", undefined, 400);
 
+  if (hasForeignOrigin(request)) return errorResponse("FOREIGN_ORIGIN", undefined, 403);
   const ip = getClientIp(request);
   const rl = checkRateLimit(`attempts:${ip}`, 10);
   if (!rl.ok) return errorResponse("RATE_LIMITED", undefined, 429);

@@ -7,7 +7,13 @@ import {
   TOKEN_PROGRAM_ADDRESS, identifyTokenInstruction, TokenInstruction, parseTransferCheckedInstruction,
 } from "@solana-program/token";
 import { MEMO_PROGRAM_ADDRESS } from "@solana-program/memo";
-import { COMPUTE_BUDGET_PROGRAM_ADDRESS } from "@solana-program/compute-budget";
+import {
+  COMPUTE_BUDGET_PROGRAM_ADDRESS, identifyComputeBudgetInstruction, ComputeBudgetInstruction,
+  parseSetComputeUnitPriceInstruction,
+} from "@solana-program/compute-budget";
+import { identifySystemInstruction, SystemInstruction, parseTransferSolInstruction } from "@solana-program/system";
+import { findAssociatedTokenPda } from "@solana-program/token";
+import { MAX_CU_PRICE_MICROLAMPORTS, WSOL_MINT } from "@/config/constants";
 
 const SYSTEM: string = "11111111111111111111111111111111";
 const TOKEN_2022: string = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"; // base instruction discriminators match classic Token
@@ -28,18 +34,48 @@ export async function inspectTx(rpc: Rpc<SolanaRpcApi>, tx: Transaction, e: Insp
   if (signers.length !== 1 || signers[0] !== e.shopper) fail("SIGNERS");
 
   const allowed = new Set<string>([COMPUTE_BUDGET_PROGRAM_ADDRESS, SYSTEM, TOKEN_PROGRAM_ADDRESS, TOKEN_2022, ATA, MEMO_PROGRAM_ADDRESS, e.jupiterProgram]);
+  const [shopperWsolAta] = await findAssociatedTokenPda({
+    owner: e.shopper, mint: WSOL_MINT as Address, tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  });
   let transfers = 0, memos = 0;
   for (const ix of msg.instructions) {
     const pid = ix.programAddress as string;
     if (!allowed.has(pid)) fail(`PROGRAM_NOT_ALLOWED:${pid}`);
     if (pid === e.jupiterProgram && e.plan === "direct") fail("UNEXPECTED_SWAP");
+    if (pid === COMPUTE_BUDGET_PROGRAM_ADDRESS) {
+      if (!ix.data) fail("CU_IX_NO_DATA");
+      if (identifyComputeBudgetInstruction(ix.data!) === ComputeBudgetInstruction.SetComputeUnitPrice) {
+        const { microLamports } = parseSetComputeUnitPriceInstruction(ix as Parameters<typeof parseSetComputeUnitPriceInstruction>[0]).data;
+        if (microLamports > BigInt(MAX_CU_PRICE_MICROLAMPORTS)) fail("CU_PRICE_TOO_HIGH");
+      }
+    }
+    if (pid === SYSTEM) {
+      // Only a SOL transfer from the shopper into the shopper's own wSOL account (Jupiter's wrap step) is allowed.
+      // Everything else (CreateAccount, Assign, Allocate, Transfer elsewhere...) fails closed.
+      if (!ix.data) fail("SYSTEM_IX_NO_DATA");
+      if (identifySystemInstruction(ix.data!) !== SystemInstruction.TransferSol) fail("FORBIDDEN_SYSTEM_IX");
+      const t = parseTransferSolInstruction(ix as Parameters<typeof parseTransferSolInstruction>[0]);
+      if (t.accounts.source.address !== e.shopper || t.accounts.destination.address !== shopperWsolAta) fail("SYSTEM_TRANSFER_TARGET");
+    }
+    if (pid === ATA) {
+      // Create-ATA accounts: [payer, ata, owner, mint, system, token]. The shopper pays rent, so only for
+      // accounts that the shopper or the merchant's USDC account owns.
+      const accs = ix.accounts ?? [];
+      if (accs[2]?.address !== e.shopper && accs[1]?.address !== e.merchantUsdcAta) fail("ATA_CREATE_TARGET");
+    }
     if (pid === TOKEN_PROGRAM_ADDRESS || pid === TOKEN_2022) {
       if (!ix.data) fail("TOKEN_IX_NO_DATA");
       const kind = identifyTokenInstruction(ix.data!);
-      if ([TokenInstruction.Approve, TokenInstruction.ApproveChecked, TokenInstruction.SetAuthority].includes(kind)) fail("FORBIDDEN_TOKEN_IX");
-      if (kind === TokenInstruction.TransferChecked && pid === TOKEN_PROGRAM_ADDRESS) {
+      if ([
+        TokenInstruction.Approve, TokenInstruction.ApproveChecked, TokenInstruction.SetAuthority,
+        TokenInstruction.Transfer, TokenInstruction.Burn, TokenInstruction.BurnChecked,
+      ].includes(kind)) fail("FORBIDDEN_TOKEN_IX");
+      if (kind === TokenInstruction.TransferChecked) {
+        // Jupiter moves tokens by CPI inside its own instruction, never with a top-level transfer.
+        // So a top-level TransferChecked is only ever ours: classic Token program, to the merchant's USDC account.
+        if (pid !== TOKEN_PROGRAM_ADDRESS) fail("TRANSFER_PROGRAM");
         const t = parseTransferCheckedInstruction(ix as Parameters<typeof parseTransferCheckedInstruction>[0]);
-        if (t.accounts.destination.address !== e.merchantUsdcAta) continue; // could be a Jupiter-internal hop; only ours targets the merchant
+        if (t.accounts.destination.address !== e.merchantUsdcAta) fail("TRANSFER_DESTINATION");
         transfers++;
         if (t.accounts.mint.address !== e.usdcMint) fail("TRANSFER_MINT");
         if (t.data.amount !== e.usdcTargetAtomic) fail("TRANSFER_AMOUNT");
@@ -60,6 +96,4 @@ export async function inspectTx(rpc: Rpc<SolanaRpcApi>, tx: Transaction, e: Insp
   }
   if (transfers !== 1) fail(`MERCHANT_TRANSFERS:${transfers}`);
   if (memos !== 1) fail(`MEMOS:${memos}`);
-  // System program rules (Transfer only shopper -> shopper's wSOL ATA, no Assign) and CU price cap: implement with
-  // identifySystemInstruction / parseTransferSolInstruction from @solana-program/system and the compute-budget parsers.
 }
