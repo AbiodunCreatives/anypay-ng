@@ -1,4 +1,5 @@
 export const runtime = "nodejs";
+import { env } from "@/config/env";
 import { getCheckoutTokens } from "@/lib/payments/service";
 import { errorResponse, hasForeignOrigin, PAYMENT_ID_RE } from "@/lib/security/headers";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
@@ -12,6 +13,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const mint = new URL(request.url).searchParams.get("mint");
   if (mint !== null && (mint.length < 32 || mint.length > 44)) return errorResponse("INVALID_MINT", undefined, 400);
 
+  if (env.DEMO_PRICING === "1") return errorResponse("DEMO_PRICING", undefined, 503);
   const rl = checkRateLimit(`tokens:${getClientIp(request)}`, 20);
   if (!rl.ok) return errorResponse("RATE_LIMITED", undefined, 429);
 

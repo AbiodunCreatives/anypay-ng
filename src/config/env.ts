@@ -21,6 +21,8 @@ const serverSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   DRYRUN_SHOPPER: z.string().optional(),
+  /** "1" = hosted UI demo: fixed naira rate, no CoinGecko/Jupiter/RPC calls. Never for real money. */
+  DEMO_PRICING: z.enum(["0", "1"]).default("0"),
   OWNER_EMAIL: z.string().email().optional(),
 });
 

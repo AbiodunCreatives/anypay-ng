@@ -33,6 +33,9 @@ import { MAINNET_CATALOG, DEVNET_CATALOG, type CatalogToken } from "@/config/tok
 
 // ── Create Payment ────────────────────────────────────────────────────────────
 
+/** Placeholder rate for the hosted demo only (DEMO_PRICING=1). Not a market price. */
+const DEMO_NGN_PER_USDC = 1450;
+
 export async function createPayment(opts: {
   fiatCurrency: string;
   fiatAmount: string;
@@ -55,7 +58,8 @@ export async function createPayment(opts: {
   // Validate currency
   const fiat = opts.fiatCurrency.toLowerCase();
   if (!isFiatAllowed(fiat)) throw Object.assign(new Error("CURRENCY_NOT_ALLOWED"), { currency: fiat });
-  const supported = await getSupportedCurrencies();
+  const demo = env.DEMO_PRICING === "1";
+  const supported = demo ? ["ngn"] : await getSupportedCurrencies();
   if (!supported.includes(fiat)) throw Object.assign(new Error("CURRENCY_NOT_SUPPORTED"), { currency: fiat });
 
   // Validate amount
@@ -63,19 +67,22 @@ export async function createPayment(opts: {
   if (!amountResult.ok) throw Object.assign(new Error(amountResult.code), { detail: amountResult.detail });
 
   // Get live fiat rate
-  const rate = await getFiatRate(fiat);
+  const rate = demo
+    ? { fiatPerUsdc: new Decimal(DEMO_NGN_PER_USDC), lastUpdatedAt: Math.floor(Date.now() / 1000), fetchedAt: Math.floor(Date.now() / 1000) }
+    : await getFiatRate(fiat);
 
   // Compute USDC target (rounded up)
   const usdcTargetAtomic = fiatToUsdcAtomic(amountResult.amount, rate.fiatPerUsdc);
 
   // Check merchant USDC ATA exists
-  const rpc = getRpc();
+  const rpc = demo ? null : getRpc();
   const [merchantUsdcAta] = await findAssociatedTokenPda({
     owner: address(env.MERCHANT_WALLET),
     mint: address(env.USDC_MINT),
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
   });
   try {
+    if (!rpc) throw new Error("DEMO_SKIP");
     const ataInfo = await rpc.getAccountInfo(merchantUsdcAta, { commitment: "confirmed", encoding: "base64" }).send();
     if (ataInfo.value === null) {
       throw new Error("MERCHANT_NOT_READY");
@@ -83,8 +90,9 @@ export async function createPayment(opts: {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg === "MERCHANT_NOT_READY") throw e;
+    if (msg !== "DEMO_SKIP") 
     console.error("[MERCHANT_NOT_READY] ATA check failed:", msg);
-    throw new Error("MERCHANT_NOT_READY");
+    if (msg !== "DEMO_SKIP") throw new Error("MERCHANT_NOT_READY");
   }
 
   const now = Date.now();
@@ -97,7 +105,7 @@ export async function createPayment(opts: {
     usdcTargetAtomic: usdcTargetAtomic.toString(),
     rate: {
       fiatPerUsdc: rate.fiatPerUsdc.toString(),
-      source: "coingecko:/simple/price usd-coin",
+      source: demo ? "demo:fixed-rate" : "coingecko:/simple/price usd-coin",
       lastUpdatedAt: rate.lastUpdatedAt,
       fetchedAt: rate.fetchedAt,
     },

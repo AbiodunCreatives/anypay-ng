@@ -11,7 +11,7 @@ export type Payment = {
   usdcTargetAtomic: string; // bigint as string
   rate: {
     fiatPerUsdc: string;
-    source: "coingecko:/simple/price usd-coin";
+    source: "coingecko:/simple/price usd-coin" | "demo:fixed-rate";
     lastUpdatedAt: number; // unix seconds from CoinGecko
     fetchedAt: number; // unix seconds when we fetched it
   };

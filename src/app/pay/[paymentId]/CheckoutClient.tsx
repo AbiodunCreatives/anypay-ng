@@ -235,8 +235,8 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
           <div className={s.amountSub} style={{ fontSize: 13 }}>{copy.shopGets}</div>
           <details className={s.usdcHelp}><summary>What is USDC?</summary>A digital dollar. We swap your token to it for you, inside the same payment.</details>
           <div className={s.rateLine}>
-            Live rate: 1 USDC = {rate} ·{" "}
-            <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>
+            {payment.rate.source === "demo:fixed-rate" ? "Demo rate" : "Live rate"}: 1 USDC = {rate} ·{" "}
+            {payment.rate.source !== "demo:fixed-rate" && <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>}
           </div>
         </div>
 
