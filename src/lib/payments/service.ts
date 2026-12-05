@@ -383,7 +383,7 @@ export async function createAttempt(opts: {
       );
 
       // Sizing loop — converge on an input that gives minOut >= usdcTarget
-      let maxBytes = JUPITER_MAX_BYTES_INITIAL;
+      const maxBytes = JUPITER_MAX_BYTES_INITIAL;
       for (let i = 0; i < 4; i++) {
         if (x > tokenAccount.amountAtomic) {
           throw Object.assign(new Error("NOT_ENOUGH_BALANCE"), {

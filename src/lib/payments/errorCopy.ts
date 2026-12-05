@@ -1,0 +1,52 @@
+/**
+ * Plain-language copy for API error codes and failed-status codes shown in the UI.
+ * Source: .kiro/skills/pay-any-token-checkout/references/ux-copy.md (Status panel).
+ * Pure module, safe to import on the client. Never show a raw code to the shopper.
+ */
+const ERROR_COPY: Record<string, string> = {
+  // status-panel failures
+  TX_FAILED: "Your payment didn't go through. Only a small network fee was used. You can try again.",
+  BLOCKHASH_EXPIRED: "Your payment didn't go through, and nothing was taken. You can try again.",
+  NOT_LANDED: "Your payment didn't go through, and nothing was taken. You can try again.",
+  VERIFY_MISMATCH: "We couldn't confirm the merchant got the full amount. Please don't pay again.",
+  QUOTE_EXPIRED: "This quote ran out. Tap to get a fresh one.",
+  PAYMENT_EXPIRED: "This payment link has expired. Ask the merchant for a new one.",
+  USER_REJECTED: "You cancelled in your wallet. Nothing was sent.",
+  WALLET_DISCONNECTED: "Your wallet disconnected. Reconnect to continue. Nothing was sent.",
+  WALLET_MODIFIED_TX: "Your wallet changed this payment, so we stopped it for your safety. Try again, or use another wallet.",
+  UNSAFE_TX: "Your wallet changed this payment, so we stopped it for your safety. Try again, or use another wallet.",
+  RATE_LIMITED: "Prices are busy right now. Try again in a few seconds.",
+  CG_UNAVAILABLE: "Prices are busy right now. Try again in a few seconds.",
+  INTERNAL: "Prices are busy right now. Try again in a few seconds.",
+  SIMULATION_FAILED: "We couldn't prepare this payment just now. Try again, or pick another token.",
+  SIMULATION_FAILED_POST_SIGN: "Your payment didn't go through, and nothing was taken. You can try again.",
+  ATTEMPT_IN_FLIGHT: "A payment is already being confirmed. Please wait.",
+  ALREADY_PAID: "This payment is already complete.",
+  // attempt-level token problems
+  NOT_ENOUGH_BALANCE: "You don't have enough of this token to cover the payment. Pick another token.",
+  NEED_SOL_FOR_FEES: "You need about 0.01 SOL for network fees. Add a little SOL and try again.",
+  NO_ROUTE: "No exchange can swap this token to USDC right now. Try SOL or USDC instead.",
+  NO_PRICE: "We can't find a live price for this token. Try SOL or USDC instead.",
+  TOKEN_STOP: "This token can't pay right now. Try SOL or USDC instead.",
+  TOKEN_NOT_IN_WALLET: "We couldn't find this token in your wallet. Refresh and try again.",
+  PRICE_MOVING: "This token's price is moving fast. Tap to get a fresh quote.",
+  // merchant form
+  UNAUTHORIZED: "That admin token isn't right. Check it and try again.",
+  INVALID_INPUT: "Enter a valid amount.",
+  AMOUNT_INVALID: "Enter a valid amount.",
+  AMOUNT_TOO_LARGE: "That amount is above the demo limit. Try a smaller amount.",
+  AMOUNT_TOO_SMALL: "That amount is too small. Try a larger amount.",
+  CURRENCY_NOT_ALLOWED: "That currency isn't supported yet.",
+  CURRENCY_NOT_SUPPORTED: "That currency isn't supported yet.",
+  RATE_STALE: "The exchange rate is out of date right now. Try again in a minute.",
+  MERCHANT_NOT_READY: "The merchant wallet isn't set up to receive USDC yet.",
+};
+
+export const GENERIC_ERROR = "Something went wrong. Nothing was sent. Please try again.";
+
+export function errorCopy(code: string | null | undefined): string {
+  if (!code) return GENERIC_ERROR;
+  if (ERROR_COPY[code]) return ERROR_COPY[code];
+  if (code.startsWith("AMOUNT")) return ERROR_COPY.AMOUNT_INVALID;
+  return GENERIC_ERROR;
+}

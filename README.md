@@ -9,7 +9,11 @@ Live demo: _[deploy URL here]_
 
 ## Screenshots
 
-> _See `docs/screenshots/` after the first real run._
+| Landing | Checkout | Receipt |
+|---|---|---|
+| ![Landing](docs/screenshots/after-landing-mobile.png) | ![Checkout](docs/screenshots/after-checkout.png) | ![Receipt](docs/screenshots/after-receipt.png) |
+
+_Rendered headlessly with demo data (`node scripts/screenshots.mjs`). Replace with real-run screenshots of the token list and review step before submitting._
 
 ---
 

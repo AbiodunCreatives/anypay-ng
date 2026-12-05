@@ -1,22 +1,17 @@
-"use client";
+import s from "./ui.module.css";
 
+/** Small pill telling the shopper which Solana network this checkout uses. */
 export function NetworkBanner({ cluster }: { cluster: string }) {
   if (cluster === "mainnet") {
     return (
-      <div style={{
-        background: "#fff7ed", color: "#92400e", fontSize: 13, fontWeight: 500,
-        textAlign: "center", padding: "8px 16px", borderBottom: "1px solid #fed7aa",
-      }}>
-        ⚠️ Mainnet — real money, keep amounts small
-      </div>
+      <span className={`${s.pill} ${s.pillMainnet}`} title="Real money. Keep amounts small.">
+        <span className={s.pillDot} aria-hidden /> Mainnet · real funds
+      </span>
     );
   }
   return (
-    <div style={{
-      background: "#eff6ff", color: "#1d4ed8", fontSize: 13, fontWeight: 500,
-      textAlign: "center", padding: "8px 16px", borderBottom: "1px solid #bfdbfe",
-    }}>
-      🧪 DEVNET — test funds only, nothing real is charged
-    </div>
+    <span className={`${s.pill} ${s.pillDevnet}`} title="Test funds only. Nothing real is charged.">
+      <span className={s.pillDot} aria-hidden /> {cluster === "localnet" ? "Localnet" : "Devnet"} · test funds
+    </span>
   );
 }

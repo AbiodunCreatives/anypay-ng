@@ -7,7 +7,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const buffer = await QRCode.toBuffer(url, { width: 240, margin: 2, type: "png" });
-    return new NextResponse(buffer, {
+    return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public, max-age=3600",

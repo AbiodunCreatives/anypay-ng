@@ -87,10 +87,9 @@ describe("getFiatRate", () => {
     expect(result.lastUpdatedAt).toBe(freshNow);
   });
 
-  it("throws RATE_STALE when last_updated_at is old", async () => {
-    // Replace the handler with one that returns a stale timestamp
-    // The stale fixture has last_updated_at that is now - 3600 (> RATE_STALE_SECONDS=600)
-    // We need to set that dynamically based on the current time
+  it("accepts an old last_updated_at (USDC barely moves); freshness is judged by our fetch time", async () => {
+    const { clearCache } = await import("@/lib/coingecko/cache");
+    clearCache();
     server.use(
       http.get(`${CG_BASE}/simple/price`, () =>
         HttpResponse.json({
@@ -102,24 +101,16 @@ describe("getFiatRate", () => {
       ),
     );
     const { getFiatRate } = await getClient();
-    await expect(getFiatRate("ngn")).rejects.toThrow("RATE_STALE");
+    const result = await getFiatRate("ngn");
+    expect(result.fiatPerUsdc.toString()).toBe("1363.32");
   });
 
-  it("throws RATE_STALE when cached rate becomes stale", async () => {
-    const { clearCache } = await import("@/lib/coingecko/cache");
+  it("throws RATE_STALE when a cached rate was fetched more than 10 minutes ago", async () => {
+    const { clearCache, setCached } = await import("@/lib/coingecko/cache");
+    const Decimal = (await import("decimal.js")).default;
     clearCache();
-
-    // Set up a handler that returns a stale timestamp (> 600s ago)
-    server.use(
-      http.get(`${CG_BASE}/simple/price`, () =>
-        HttpResponse.json({
-          "usd-coin": {
-            ngn: 1363.32,
-            last_updated_at: Math.floor(Date.now() / 1000) - 700, // > 600s = stale
-          },
-        }),
-      ),
-    );
+    const now = Math.floor(Date.now() / 1000);
+    setCached("fiat-rate:ngn", { fiatPerUsdc: new Decimal("1363.32"), lastUpdatedAt: now - 700, fetchedAt: now - 601 }, 60_000);
     const { getFiatRate } = await getClient();
     await expect(getFiatRate("ngn")).rejects.toThrow("RATE_STALE");
   });
