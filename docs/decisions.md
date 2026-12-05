@@ -63,3 +63,12 @@ defaults so a developer's shell env (e.g. `SOLANA_CLUSTER=devnet`) cannot change
 - The token list sorts go before caution before stop, then by USD value (so SOL can precede USDC).
 - SORACAT graduated and now has a null CoinGecko price, so it returns `NO_PRICE`. The thin-pool case is covered by a
   synthetic `THINCOIN` fixture ($800 reserve).
+
+## Stage 5: scan to pay (2026-12-05)
+
+- **No wallet connection at all** (owner's call). Checkout is a Solana Pay transaction request; there is no fallback connect button.
+- **Token list without balances.** Without a wallet we can't read holdings, so the page offers USDC, SOL and a short catalog (`src/config/tokens.ts`; devnet: SOL only) plus any pasted mint, each with a live CoinGecko verdict and an estimate. Balance problems surface when the wallet scans, as a wallet-displayed message (`NOT_ENOUGH_BALANCE`, `TOKEN_NOT_IN_WALLET`).
+- **The wallet submits.** The server-side submit path (message-hash check, post-sign `sigVerify` simulation, `send`, rebroadcast, blockhash-expiry failure) is removed. Payments are found with `getSignaturesForAddress(reference)` and confirmed only by `verifyPayment`. `getSignatureStatuses` now searches history, because a tx found by reference has landed.
+- **Verify against the attempt's target**, not the payment's current one: the rate lock can refresh between quotes, and a replaced quote that lands must be judged by what it was built for.
+- **Re-scan rules:** same wallet + token + live quote → same tx; otherwise replace (old reference watched 10 min); refuse once anything has landed.
+- **Errors for wallets** are HTTP 4xx/5xx with `{ message, error: { code } }`; the spec says wallets must handle error responses, and `message` is the field wallets show.

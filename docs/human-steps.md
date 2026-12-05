@@ -10,13 +10,13 @@
 
 4. **Merchant wallet** — Create a fresh Phantom account. Copy the public address into `.env.local` as `MERCHANT_WALLET=...`. **Never put the private key anywhere.** Send 0.01 USDC to this wallet once to create its USDC token account (required before the checkout can receive payments).
 
-5. **Shopper test wallet** — A separate Phantom/Solflare wallet with ~$15 SOL, ~$2 USDC, and one small memecoin balance for the thin-token demo. Keep ~0.02 SOL for fees.
+5. **Shopper test wallet** — A separate Phantom/Solflare wallet app on your phone (it scans the checkout QR) with ~$15 SOL, ~$2 USDC, and one small memecoin balance for the thin-token demo. Keep ~0.02 SOL for fees.
 
 6. **Copy `.env.example` to `.env.local`** and fill in all 6 required values above. Run `pnpm dev` and check the app starts.
 
 ## Phase 10 — smoke testing
 
-7. **Sign the test transactions** — The dryrun script simulates only. For the §B manual smoke tests (mainnet), Abiodun opens the page in a browser, connects the shopper wallet, and signs the payment transactions.
+7. **Scan and approve the test payments** — The dry runs simulate only. For the §B manual smoke tests (mainnet), deploy first (wallets only accept https links), open the payment page on a laptop, pick a token, scan the QR with the shopper wallet app on your phone (or open the page on the phone and tap "Open in wallet"), and approve. There is no connect step. Run `DRYRUN_SHOPPER=<pubkey> pnpm dryrun:scan <url> <paymentId>` against the deploy first.
 
 ## Phase 13 — demo and submission
 

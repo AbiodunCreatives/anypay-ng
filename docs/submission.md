@@ -25,19 +25,18 @@ AnyPay NG: merchants price in naira, shoppers pay with any liquid Solana token, 
 CoinGecko is the pricing and safety engine, and the app can't price, list or approve a token without it.
 - `/simple/price` (usd-coin vs NGN and other fiats) turns the merchant's naira price into an exact USDC amount, rounded up so the merchant is never short. The rate is rejected if it is stale.
 - `/simple/supported_vs_currencies` fills the merchant's currency list.
-- `/onchain/wallets/{address}/balances` finds what the shopper holds, with prices.
-- `/onchain/networks/solana/tokens/multi/{addresses}` returns total pool reserve, last trade time and launchpad status. These drive a hard liquidity gate: reserve of at least $50,000 and at least 200x the payment, traded within the last hour, and not on a bonding curve.
+- `/onchain/networks/solana/tokens/multi/{addresses}` gives each token on the checkout list (and any mint the shopper pastes) its price, total pool reserve, last trade time and launchpad status. These drive a hard liquidity gate: reserve of at least $50,000 and at least 200x the payment, traded within the last hour, and not on a bonding curve.
 - `/onchain/simple/networks/solana/token_price/{addresses}` gives the live price at quote time. We compare the swap's effective cost with it and stop if it is more than 3% worse.
 If CoinGecko is down or stale, checkout fails closed. "Data by CoinGecko API" is shown next to every CoinGecko figure.
 
 **How does your project use Solana?**
-The shopper connects a Solana wallet and signs one v0 transaction that swaps their token to USDC through Jupiter and transfers the exact USDC amount to the merchant's USDC account, with a Solana Pay-style reference key and a memo. We check the transaction against an allowlist and simulate it before the wallet opens, and again after signing. A payment is marked paid only after we read the confirmed transaction back from Solana and prove the merchant's USDC balance rose by the exact amount, with the reference and memo present.
+The shopper never connects a wallet. Checkout is a Solana Pay transaction request: they pick a token and scan a QR (or tap "Open in wallet" on a phone). Their wallet sends only its public key to our server, which builds one v0 transaction that swaps their token to USDC through Jupiter and transfers the exact USDC amount to the merchant's USDC account, with a Solana Pay reference key and a memo. We check the transaction against an allowlist and simulate it before returning it to the wallet. The shopper approves once and the wallet submits it. We find it on chain by its reference key, and a payment is marked paid only after we read the confirmed transaction back and prove the merchant's USDC balance rose by the exact amount, with the reference and memo present.
 
 **Team members' X handles:** @bioduncrypt_
 
 **Feedback on building with the CoinGecko API (optional):**
 Fill in from your own experience. Things the build actually ran into, if they match what you saw:
-- The wallet balances endpoint needs the Analyst plan.
+- The wallet balances endpoint needs the Analyst plan (we dropped it when checkout moved to scan-to-pay).
 - `last_trade_timestamp` is missing for very deep pools like SOL/USDC, so a missing value can't mean "stale" for them.
 - Graduated launchpad tokens can come back with no price.
 - Batch limits on `tokens/multi` (50) and `token_price` (100) shaped the client.
