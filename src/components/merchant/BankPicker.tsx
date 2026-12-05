@@ -29,7 +29,7 @@ export function BankPicker({ banks, selected, onSelect, onClose }: {
         <span className={m.grab} />
         <div className={m.sectionHead}>
           <h2 className={m.h2}>Choose your bank</h2>
-          <button type="button" className={m.roundBtn} style={{ width: 40, height: 40, boxShadow: "none", background: "#eef0f2" }} onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button type="button" className={m.roundBtn} style={{ width: 44, height: 44, boxShadow: "none", background: "#eef0f2" }} onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
         <input ref={ref} className={m.input} placeholder="Search banks" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search banks" />
         <div className={m.sheetList} role="listbox" aria-label="Banks">

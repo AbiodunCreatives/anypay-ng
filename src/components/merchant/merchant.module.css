@@ -1,5 +1,5 @@
 /* Merchant app: phone-width column, soft grey canvas, floating pill nav. Tokens come from globals.css. */
-.frame { max-width: 440px; margin: 0 auto; min-height: 100dvh; padding: 14px 18px 124px; display: flex; flex-direction: column; gap: 18px; }
+.frame { max-width: 440px; margin: 0 auto; min-height: 100dvh; padding: 14px 18px calc(124px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 18px; }
 .frameNoNav { padding-bottom: 28px; }
 @media (min-width: 900px) { .frame { padding-top: 32px; } }
 
@@ -27,7 +27,7 @@
 
 /* floating nav */
 .nav {
-  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20;
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20;
   width: min(calc(100% - 32px), 392px); height: 68px; padding: 8px; border-radius: 999px; background: var(--ink);
   display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; box-shadow: 0 12px 32px rgba(12, 13, 16, 0.28);
 }

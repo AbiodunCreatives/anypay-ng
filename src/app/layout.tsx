@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
 
@@ -8,6 +8,8 @@ export const metadata: Metadata = {
   title: { default: "AnyPay: accept any crypto, get naira", template: "%s · AnyPay" },
   description: "Merchants price in naira. Shoppers pay with any liquid Solana token. Powered by CoinGecko and Jupiter.",
 };
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
