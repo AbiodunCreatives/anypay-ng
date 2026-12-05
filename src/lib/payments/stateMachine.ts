@@ -103,7 +103,7 @@ export class IllegalTransitionError extends Error {
  * Guards (not expired, etc.) are the caller's responsibility — this only enforces the table.
  */
 export function transition(state: PaymentStatus, event: PaymentEvent): PaymentStatus {
-  if (TERMINAL_STATES.has(state) && Object.keys(TABLE[state] ?? {}).length === 0) {
+  if (TERMINAL_STATES.has(state)) {
     throw new IllegalTransitionError(state, event);
   }
   const next = TABLE[state]?.[event];

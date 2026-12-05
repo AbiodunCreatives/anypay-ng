@@ -30,3 +30,36 @@ caution codes now go through `verdictDisplay()` in `src/lib/liquidity/copy.ts`, 
 ### Review step shows the token amount in display units
 `createAttempt` returns `display.payAmount` in atomic units. The old review step printed that raw number.
 The checkout now formats it with the selected token's decimals via `formatUnits` (bigint-safe).
+
+## 2026-12-05 (stage 2: integration tests)
+
+Writing the smoke-tests §A.2 integration tests against the real services (fake RPC, msw for CoinGecko and
+Jupiter, in-memory store) found five bugs that would have broken a live payment. Each is fixed with a regression test in
+`tests/integration/payments.flow.test.ts`:
+
+1. **Payment never reached `awaiting_signature`.** `createAttempt` applied only `START_ATTEMPT`, leaving the payment in
+   `quoting`. `submitAttempt` then threw `IllegalTransitionError` on `SIGNED_SUBMIT`. It now applies
+   START_ATTEMPT, QUOTE_OK, LIQ_PASS.
+2. **Reference address was the string `"[object CryptoKey]"`.** `generateKeyPair().publicKey.toString()` is not an
+   address, so every attempt failed with an address error. Now uses `getAddressFromPublicKey`.
+3. **Changing token or retrying after a lapsed quote returned `ATTEMPT_IN_FLIGHT`.** `canStartAttempt` only allows
+   `created|failed`. A new attempt now cancels the unsigned `awaiting_signature` attempt first
+   (USER_REJECTED, back to `created`). A `submitted` attempt still blocks, as before.
+4. **SOL was always "Can't pay" in the token list.** SOL is priced through the wrapped-SOL mint, which is not a token
+   account, so it was never queried. It is now always included in the CoinGecko lookups.
+5. **SOL and USDC are blocked by the stale-trade rule.** CoinGecko omits `last_trade_timestamp` for the deepest pools
+   and a null was treated as stale. A missing timestamp is now treated as stale only when the reserve is below
+   `LIQ.DEEP_POOL_RESERVE_USD` ($1M).
+
+Also: same `Idempotency-Key` with a different body now returns 409 `IDEMPOTENCY_KEY_REUSED` (§A.2); re-submitting the
+exact same signed bytes returns the same signature without sending again; `tests/setup.ts` pins the mainnet
+defaults so a developer's shell env (e.g. `SOLANA_CLUSTER=devnet`) cannot change test results.
+
+### Deviations from smoke-tests §A.2 (tests follow the implemented API)
+- A thin token returns 422 `TOKEN_STOP` with the reasons in `error.detail` (e.g. `THIN_LIQUIDITY`), not a top-level
+  `THIN_LIQUIDITY` code. No `rejected` attempt row is stored; the payment stays `created`.
+- Submit after quote expiry is 410 `QUOTE_EXPIRED` (spec says 409); a tampered message is 422 `WALLET_MODIFIED_TX`
+  (spec says 400).
+- The token list sorts go before caution before stop, then by USD value (so SOL can precede USDC).
+- SORACAT graduated and now has a null CoinGecko price, so it returns `NO_PRICE`. The thin-pool case is covered by a
+  synthetic `THINCOIN` fixture ($800 reserve).

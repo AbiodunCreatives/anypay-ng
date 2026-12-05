@@ -20,3 +20,8 @@ process.env.MERCHANT_NAME = "Test Merchant";
 process.env.MERCHANT_ADMIN_TOKEN = "test-admin-token-secret";
 process.env.PAYMENTS_STORE = "memory";
 process.env.PAYMENTS_MODE = "fixture";
+
+// Deterministic network/mint regardless of the developer's shell: mainnet defaults, canonical USDC.
+process.env.SOLANA_CLUSTER = "mainnet";
+process.env.NEXT_PUBLIC_SOLANA_CLUSTER = "mainnet";
+delete process.env.USDC_MINT;

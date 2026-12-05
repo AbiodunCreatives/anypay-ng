@@ -38,6 +38,7 @@ const ERROR_COPY: Record<string, string> = {
   AMOUNT_TOO_SMALL: "That amount is too small. Try a larger amount.",
   CURRENCY_NOT_ALLOWED: "That currency isn't supported yet.",
   CURRENCY_NOT_SUPPORTED: "That currency isn't supported yet.",
+  IDEMPOTENCY_KEY_REUSED: "That request was already used with a different amount. Try again.",
   RATE_STALE: "The exchange rate is out of date right now. Try again in a minute.",
   MERCHANT_NOT_READY: "The merchant wallet isn't set up to receive USDC yet.",
 };

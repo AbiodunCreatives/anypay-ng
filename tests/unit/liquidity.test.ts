@@ -130,12 +130,21 @@ describe("L3 STALE_TRADES boundary", () => {
     expect(result.stops).not.toContain("STALE_TRADES");
   });
 
-  it("stops when lastTradeTimestamp is null", () => {
+  it("stops when lastTradeTimestamp is null and the pool is not deep", () => {
     const result = evaluateTokenPreQuote(
-      { ...SOL_TOKEN, lastTradeTimestamp: null },
+      { ...SOL_TOKEN, lastTradeTimestamp: null, totalReserveUsd: String(LIQ.DEEP_POOL_RESERVE_USD - 1) },
       PAYMENT_USD, NOW
     );
     expect(result.stops).toContain("STALE_TRADES");
+  });
+
+  it("does not stop when lastTradeTimestamp is null but the pool is deep (CoinGecko omits it for SOL/USDC)", () => {
+    const result = evaluateTokenPreQuote(
+      { ...SOL_TOKEN, lastTradeTimestamp: null, totalReserveUsd: String(LIQ.DEEP_POOL_RESERVE_USD) },
+      PAYMENT_USD, NOW
+    );
+    expect(result.stops).not.toContain("STALE_TRADES");
+    expect(result.verdict).toBe("go");
   });
 });
 

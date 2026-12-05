@@ -40,7 +40,12 @@ export async function createPayment(opts: {
 
   // Idempotency check
   const existing = await store.getByIdempotencyKey(opts.idempotencyKey);
-  if (existing) return existing;
+  if (existing) {
+    // Same key, same request: return the original. Same key, different request: refuse.
+    const sameBody = existing.fiatCurrency === opts.fiatCurrency.toLowerCase() && existing.fiatAmount === opts.fiatAmount;
+    if (!sameBody) throw new Error("IDEMPOTENCY_KEY_REUSED");
+    return existing;
+  }
 
   // Validate currency
   const fiat = opts.fiatCurrency.toLowerCase();
@@ -153,7 +158,8 @@ export async function getTokenList(paymentId: string, wallet: string): Promise<T
   ]);
 
   // CoinGecko prices for all mints
-  const mints = tokenAccounts.map((a) => a.mint);
+  // Native SOL is priced through the wrapped-SOL mint, which is not a token account, so always query it too.
+  const mints = Array.from(new Set([WSOL_MINT, ...tokenAccounts.map((a) => a.mint)]));
   const [cgPrices, cgMulti] = await Promise.all([
     getTokenPrices(mints).catch(() => ({} as Record<string, string | null>)),
     getTokensMulti(mints).catch(() => [] as Awaited<ReturnType<typeof getTokensMulti>>),
@@ -283,13 +289,27 @@ export async function createAttempt(opts: {
   if (!payment) throw Object.assign(new Error("PAYMENT_NOT_FOUND"), { id: opts.paymentId });
   if (Date.now() > payment.expiresAt) throw new Error("PAYMENT_EXPIRED");
   if (payment.status === "confirmed") throw new Error("ALREADY_PAID");
-  if (!canStartAttempt(payment.status)) throw new Error("ATTEMPT_IN_FLIGHT");
 
-  // Check no in-flight attempt
+  // Check no in-flight attempt (a submitted attempt must resolve before another can start)
   for (const aid of payment.attempts) {
     const attempt = await store.getAttempt(aid);
     if (attempt?.status === "submitted") throw new Error("ATTEMPT_IN_FLIGHT");
   }
+
+  // The shopper changed token or let the quote lapse: cancel the unsigned attempt and go back to "created".
+  if (payment.status === "awaiting_signature") {
+    for (const aid of payment.attempts) {
+      const prev = await store.getAttempt(aid);
+      if (prev?.status === "awaiting_signature") {
+        prev.status = "cancelled";
+        prev.updatedAt = Date.now();
+        await store.setAttempt(prev);
+      }
+    }
+    payment.status = transition(payment.status, "USER_REJECTED") as PaymentStatus;
+    await store.setPayment(payment);
+  }
+  if (!canStartAttempt(payment.status)) throw new Error("ATTEMPT_IN_FLIGHT");
 
   const lock = await store.acquireLock(opts.paymentId);
   try {
@@ -444,10 +464,10 @@ export async function createAttempt(opts: {
     }
 
     // Generate reference address (random keypair, public key only)
-    const { generateKeyPair } = await import("@solana/kit");
+    // Only the public key is kept: a CryptoKey must be converted with getAddressFromPublicKey (its toString() is not an address).
+    const { generateKeyPair, getAddressFromPublicKey } = await import("@solana/kit");
     const refKp = await generateKeyPair();
-    const refPubkey = refKp.publicKey;
-    const referenceAddress = refPubkey.toString() as `${string}`;
+    const referenceAddress = await getAddressFromPublicKey(refKp.publicKey);
 
     const attemptId = nanoid(22);
     const memo = `anypay:${payment.id}:${attemptId}`;
@@ -585,7 +605,11 @@ export async function createAttempt(opts: {
     const updatedPayment = await store.getPayment(payment.id);
     if (updatedPayment) {
       updatedPayment.attempts.push(attemptId);
-      updatedPayment.status = transition(updatedPayment.status, "START_ATTEMPT") as PaymentStatus;
+      // created|failed -> quoting -> liquidity_check -> awaiting_signature (quote, liquidity gate and simulation all passed)
+      let s: PaymentStatus = transition(updatedPayment.status, "START_ATTEMPT");
+      s = transition(s, "QUOTE_OK");
+      s = transition(s, "LIQ_PASS");
+      updatedPayment.status = s;
       await store.setPayment(updatedPayment);
     }
 
@@ -621,6 +645,10 @@ export async function submitAttempt(opts: {
   if (!payment) throw new Error("PAYMENT_NOT_FOUND");
   if (!attempt) throw new Error("ATTEMPT_NOT_FOUND");
   if (payment.status === "confirmed") throw new Error("ALREADY_PAID");
+  // Double submit of the exact same signed bytes is idempotent: same signature, nothing re-sent.
+  if (attempt.status === "submitted" && attempt.signedTxBase64 === opts.signedTransactionBase64 && attempt.signature) {
+    return { status: "submitted", signature: attempt.signature };
+  }
   if (attempt.status !== "awaiting_signature") throw new Error("WRONG_ATTEMPT_STATUS");
   if (Date.now() > attempt.quoteExpiresAt) throw new Error("QUOTE_EXPIRED");
   if (Date.now() > payment.expiresAt) throw new Error("PAYMENT_EXPIRED");

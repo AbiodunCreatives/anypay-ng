@@ -40,6 +40,7 @@ export async function POST(request: Request) {
   } catch (e) {
     const code = e instanceof Error ? e.message : "UNKNOWN";
     if (code === "CURRENCY_NOT_ALLOWED" || code === "CURRENCY_NOT_SUPPORTED") return errorResponse(code, undefined, 422);
+    if (code === "IDEMPOTENCY_KEY_REUSED") return errorResponse(code, undefined, 409);
     if (code === "MERCHANT_NOT_READY") return errorResponse(code, undefined, 503);
     if (code.startsWith("AMOUNT")) return errorResponse(code, undefined, 422);
     if (code === "RATE_STALE") return errorResponse(code, undefined, 503);
