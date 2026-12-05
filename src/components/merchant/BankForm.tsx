@@ -33,7 +33,7 @@ export function BankForm({ onSaved, submitLabel = "Yes, this is my account" }: {
   useEffect(() => {
     if (!bank || digits.length !== ACCOUNT_LENGTH) return;
     const mine = ++seq.current;
-    fetch("/api/merchant/resolve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bankCode: bank.code, accountNumber: digits }) })
+    fetch("/api/merchant/resolve", { signal: AbortSignal.timeout(10_000), method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bankCode: bank.code, accountNumber: digits }) })
       .then(async (r) => ({ ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) as { accountName?: string } }))
       .then((r) => {
         if (mine !== seq.current) return; // a newer number was typed

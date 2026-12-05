@@ -38,6 +38,19 @@ export async function startSignup(input: { businessName: string; contact: string
   return { contact: contact.value, demo: sender.demo, ...(sender.demo ? { demoCode: code } : {}) };
 }
 
+/** Returning merchants: send a code only if an account exists for this contact. */
+export async function startSignin(input: { contact: string }) {
+  const contact = parseContact(input.contact);
+  if (!contact) throw new Error("INVALID_CONTACT");
+  const store = await getStore();
+  const id = await store.getKV<string>(`merchant-contact:${contact.value}`);
+  const merchant = id ? await store.getKV<Merchant>(`merchant:${id}`) : null;
+  if (!merchant) throw new Error("NO_ACCOUNT");
+  const { code } = await sender.send(contact.value);
+  await store.setKV<Pending>(`otp:${contact.value}`, { businessName: merchant.businessName, contact: contact.value, kind: contact.kind, code, tries: 0 }, OTP_TTL);
+  return { contact: contact.value, demo: sender.demo, ...(sender.demo ? { demoCode: code } : {}) };
+}
+
 export async function verifySignup(input: { contact: string; code: string }): Promise<{ merchant: Merchant; token: string }> {
   const contact = parseContact(input.contact);
   if (!contact) throw new Error("INVALID_CONTACT");

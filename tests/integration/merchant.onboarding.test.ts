@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { startSignup, verifySignup, merchantFromToken, saveBank, destroySession, indexPayment, listMerchantPayments, tokenFromRequest, sessionCookie } from "@/lib/merchants/service";
+import { startSignin, startSignup, verifySignup, merchantFromToken, saveBank, destroySession, indexPayment, listMerchantPayments, tokenFromRequest, sessionCookie } from "@/lib/merchants/service";
 import { refreshPayout } from "@/lib/payouts/service";
 import { getStore } from "@/lib/payments/store";
 import type { Payment } from "@/lib/payments/types";
@@ -75,5 +75,20 @@ describe("merchant onboarding (mock auth + mock PAJ)", () => {
     expect(sessionCookie("t")).toContain("HttpOnly");
     expect(sessionCookie("", true)).toContain("Max-Age=0");
     expect(await merchantFromToken("x".repeat(100))).toBeNull();
+  });
+
+  it("sign in: existing merchants only, resend replaces the code, lockout after 5 wrong codes", async () => {
+    await expect(startSignin({ contact: "08030004444" })).rejects.toThrow("NO_ACCOUNT");
+    await expect(startSignin({ contact: "nope" })).rejects.toThrow("INVALID_CONTACT");
+    await startSignup({ businessName: "Returning Shop", contact: "08030004444" });
+    const first = await verifySignup({ contact: "08030004444", code: "123456" });
+    const again = await startSignin({ contact: "0803 000 4444" });
+    expect(again).toMatchObject({ contact: "08030004444", demoCode: "123456" });
+    await startSignin({ contact: "08030004444" }); // resend: still exactly one live code
+    const back = await verifySignup({ contact: "08030004444", code: "123456" });
+    expect(back.merchant.id).toBe(first.merchant.id); // same account, no business name asked
+    await startSignin({ contact: "08030004444" });
+    for (let i = 0; i < 5; i++) await verifySignup({ contact: "08030004444", code: "00000" + i }).catch(() => {});
+    await expect(verifySignup({ contact: "08030004444", code: "123456" })).rejects.toThrow("CODE_EXPIRED");
   });
 });

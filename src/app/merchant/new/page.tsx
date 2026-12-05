@@ -40,7 +40,7 @@ export default function NewPaymentPage() {
     const r = await createPaymentRequest({ amount, note: note.trim(), idempotencyKey: keyRef.current.key });
     if (r.ok) { router.push(`/merchant/payments/${r.id}`); return; } // stay busy until the page changes
     setBusy(false);
-    if (r.unauthorized) { router.replace("/merchant/signup"); return; }
+    if (r.unauthorized) { router.replace("/merchant/signin"); return; }
     setError(r.code === "NETWORK" ? "We couldn't reach the server. Check your connection and try again." : errorCopy(r.code));
     setNeedsBank(r.code === "BANK_REQUIRED");
   }

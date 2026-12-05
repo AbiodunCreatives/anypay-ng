@@ -4,6 +4,22 @@
 **Source of truth for the "why":** [`docs/ux-review.md`](ux-review.md) (issue IDs like `CHK-01` are referenced below). **Product/engineering state:** [`docs/HANDOFF.md`](HANDOFF.md).
 **Do not implement from memory.** Read the ticket, read the files it names, make the change, add the tests, regenerate the screenshot, commit.
 
+## Implementation status (updated 5 Dec 2026)
+
+| Ticket | Status | Notes |
+|---|---|---|
+| UX-01 | done | `createPaymentRequest` helper; `busy` resets on every error, 401 goes to sign-in, stable idempotency key, "Add your bank" link, over-limit hint |
+| UX-02 | done | Demo badge on landing, buyer checkout, buyer confirmed and receipt; "(demo)" on the naira step; mainnet pill hidden |
+| UX-03 | done | "You pay about X USDC" + "The shop receives ₦X"; "What is USDC?"; "Live rate" |
+| UX-04 | done | "Payment confirmed. You can hand over the goods now."; naira in transit and needs-attention on the dashboard; failed-payout banner |
+| UX-05 | partly | placeholder and `--text3` contrast (tested), 44px targets, `aria-pressed` filters, skip link, route titles, `aria-invalid`/`describedby` on the contact field. Not done: axe script, BankPicker focus trap/inert, debounced amount live region, per-field focus, nav labels |
+| UX-06 | partly | `/merchant/signin` + `startSignin` (tested), masked contact, auto-submit on 6th digit, sign-in links, `text` input mode. Not done: resend countdown, back control on code step |
+| UX-07 | done | symbol-aware "Paid with", 12-hour WAT `formatFull`, grouped reference, bank name only, calm payout wording (copy button not done) |
+| UX-08 | partly | `usePoll` (back-off, hidden-tab pause, wake on online), `OnlineBanner`, 10 s bank lookup timeout; used on merchant summary and payment detail. Buyer checkout polling deliberately untouched. Not done: "Updated x ago" text, retry buttons on every error |
+| UX-09..UX-19 | not started | |
+| UX-17 | not started | needs Abiodun's Sign-off A |
+| P2 | not started | |
+
 ## 1. Context
 
 | | |
@@ -30,7 +46,7 @@ npx tsx --conditions=react-server scripts/seed-demo.ts
 
 `pnpm` may fail with a corepack cache error on the box: use `COREPACK_HOME=/tmp/corepack pnpm …` or call `npx` directly as above.
 
-**Dummy env** (`/tmp/anypay-dummy.env`, all fake): `COINGECKO_API_KEY=dummy-cg-key`, `JUPITER_API_KEY=dummy-jup-key`, `SOLANA_RPC_URL=https://api.devnet.solana.com`, `SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `MERCHANT_WALLET=11111111111111111111111111111112`, `MERCHANT_NAME="Mama Put Lagos"`, `MERCHANT_ADMIN_TOKEN=dummy-admin-token-0123456789`, `APP_ORIGIN=http://localhost:3123`, `PAYMENTS_STORE=file`, `PAYMENTS_MODE=fixture`, `NEXT_TELEMETRY_DISABLED=1`. Creating a real payment needs real CoinGecko/RPC; with dummy keys use the seeded payments (`demoOpenPayment0000001`, `demoPaidPayment0000001`) and the demo session cookie.
+**Dummy env** (`/tmp/anypay-dummy.env`, all fake): `COINGECKO_API_KEY` (any dummy string), `JUPITER_API_KEY` (any dummy string), `SOLANA_RPC_URL=https://api.devnet.solana.com`, `SOLANA_CLUSTER=devnet`, `NEXT_PUBLIC_SOLANA_CLUSTER=devnet`, `MERCHANT_WALLET=11111111111111111111111111111112`, `MERCHANT_NAME="Mama Put Lagos"`, `MERCHANT_ADMIN_TOKEN` (any dummy string), `APP_ORIGIN=http://localhost:3123`, `PAYMENTS_STORE=file`, `PAYMENTS_MODE=fixture`, `NEXT_TELEMETRY_DISABLED=1`. Creating a real payment needs real CoinGecko/RPC; with dummy keys use the seeded payments (`demoOpenPayment0000001`, `demoPaidPayment0000001`) and the demo session cookie.
 
 ### 1.2 Commands (run before every commit)
 

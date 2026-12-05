@@ -1,5 +1,6 @@
 import Link from "next/link";
 import m from "./merchant.module.css";
+import { OnlineBanner } from "../OnlineBanner";
 import { Icon, type IconName } from "../Icon";
 
 export type NavKey = "home" | "payments" | "bank" | "settings";
@@ -20,7 +21,7 @@ export function MerchantFrame({ children, title, back, right, nav, demo }: {
   demo?: boolean;
 }) {
   return (
-    <div className={`${m.frame} ${nav ? "" : m.frameNoNav}`}>
+    <div className={`${m.frame} ${nav ? "" : m.frameNoNav}`} id="main" tabIndex={-1}>
       {(title || back) && (
         <header className={m.topbar}>
           {back ? <Link href={back} className={m.roundBtn} aria-label="Back"><Icon name="back" /></Link> : <span className={m.roundSpacer} />}
@@ -28,6 +29,7 @@ export function MerchantFrame({ children, title, back, right, nav, demo }: {
           {right ?? <span className={m.roundSpacer} />}
         </header>
       )}
+      <OnlineBanner />
       {demo && <DemoBadge />}
       {children}
       {nav && (

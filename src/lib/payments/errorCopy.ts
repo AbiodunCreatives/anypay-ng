@@ -6,6 +6,7 @@
 const ERROR_COPY: Record<string, string> = {
   // merchant side
   BANK_REQUIRED: "Add your bank account first, so we know where to send your naira.",
+  NO_ACCOUNT: "No account with that email or number. Create one instead.",
   UNAUTHORIZED: "Please sign in again.",
   CODE_WRONG: "That code isn't right. Check it and try again.",
   CODE_EXPIRED: "That code has expired. Go back and ask for a new one.",

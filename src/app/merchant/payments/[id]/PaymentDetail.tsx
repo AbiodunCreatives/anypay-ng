@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import m from "@/components/merchant/merchant.module.css";
 import { MerchantFrame } from "@/components/merchant/MerchantFrame";
@@ -9,6 +9,7 @@ import { StatusPill } from "@/components/merchant/StatusPill";
 import { Confetti } from "@/components/merchant/Confetti";
 import { Icon } from "@/components/Icon";
 import { merchantStatus, merchantTimeline } from "@/lib/payouts/status";
+import { usePoll } from "@/lib/ui/usePoll";
 import { formatNaira, formatFull, formatReference } from "@/lib/ui/format";
 import { formatUsdc } from "@/lib/money/format";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
@@ -27,26 +28,23 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   const done = view === "naira_sent" || view === "failed" || view === "expired";
 
   // Poll the same status endpoint the buyer's page uses (it also detects the on-chain payment), then the payout.
-  useEffect(() => {
-    if (done) return;
-    let live = true;
-    const tick = async () => {
-      try {
-        const s = (await (await fetch(`/api/payments/${payment.id}/status`, { cache: "no-store" })).json()) as { status?: PaymentStatus; signature?: string };
-        if (!live || !s.status) return;
-        setStatus(s.status);
-        if (s.signature) setSignature(s.signature);
-        if (s.status === "confirmed") {
-          setPaidAt((v) => v ?? Date.now());
-          const p = (await (await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" })).json()) as { payout?: PublicPayout | null };
-          if (live && p.payout) setPayout(p.payout);
-        }
-      } catch { /* keep polling */ }
-    };
-    tick();
-    const t = setInterval(tick, 3000);
-    return () => { live = false; clearInterval(t); };
-  }, [payment.id, done]);
+  const tick = useCallback(async (): Promise<boolean> => {
+    try {
+      const sr = await fetch(`/api/payments/${payment.id}/status`, { cache: "no-store" });
+      if (!sr.ok) return false;
+      const st = (await sr.json()) as { status?: PaymentStatus; signature?: string };
+      if (!st.status) return false;
+      setStatus(st.status);
+      if (st.signature) setSignature(st.signature);
+      if (st.status === "confirmed") {
+        setPaidAt((v) => v ?? Date.now());
+        const p = (await (await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" })).json()) as { payout?: PublicPayout | null };
+        if (p.payout) setPayout(p.payout);
+      }
+      return true;
+    } catch { return false; }
+  }, [payment.id]);
+  usePoll(tick, { baseMs: 3000, enabled: !done });
 
   const fiat = formatNaira(payment.fiatAmount);
   const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));

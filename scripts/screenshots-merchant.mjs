@@ -42,9 +42,9 @@ await shot("landing-desktop", "/", "desktop", { signedIn: false });
   await page.getByLabel(/email or phone/i).fill("0809" + String(Math.floor(1000000 + Math.random() * 8999999)));
   await page.getByRole("button", { name: /send me a code/i }).click();
   await page.getByLabel("6-digit code").waitFor();
-  await page.getByLabel("6-digit code").fill("123456");
+  await page.getByLabel("6-digit code").fill("12345"); // the sixth digit submits automatically
   await page.screenshot({ path: `${out}/demo-onboarding-2-code.png`, fullPage: true });
-  await page.getByRole("button", { name: /^continue$/i }).click();
+  await page.getByLabel("6-digit code").fill("123456");
   await page.waitForURL("**/merchant/onboarding/bank");
   await page.getByRole("button", { name: /select your bank/i }).click();
   await page.getByLabel("Search banks").fill("zen");
@@ -73,7 +73,7 @@ await shot("landing-desktop", "/", "desktop", { signedIn: false });
 // ── dashboard etc. (seeded merchant)
 await shot("dashboard-mobile", "/merchant", "mobile", { full: false });
 await shot("dashboard-desktop", "/merchant", "desktop", { full: false });
-await shot("payments", "/merchant/payments", "mobile", { full: false, after: async (p) => { await p.getByRole("tab", { name: "Paid" }).click(); } });
+await shot("payments", "/merchant/payments", "mobile", { full: false, after: async (p) => { await p.getByRole("button", { name: "Paid" }).click(); } });
 await shot("new-payment", "/merchant/new", "mobile", {
   after: async (p) => {
     for (const k of ["1", "5", "0", "0", "0"]) await p.getByRole("button", { name: k, exact: true }).click();

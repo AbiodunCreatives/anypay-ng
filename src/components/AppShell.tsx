@@ -23,7 +23,7 @@ export function AppShell({
         </Link>
         {right ?? (cluster ? <NetworkBanner cluster={cluster} /> : null)}
       </header>
-      <main className={`${s.main} ${wide ? s.mainWide : ""}`}>{children}</main>
+      <main id="main" tabIndex={-1} className={`${s.main} ${wide ? s.mainWide : ""}`}>{children}</main>
       <footer className={s.footer}>
         Shops price in naira · buyers pay with any liquid Solana token · naira lands in the shop&apos;s bank
       </footer>

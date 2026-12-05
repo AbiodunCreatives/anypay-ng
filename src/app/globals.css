@@ -6,7 +6,7 @@
   --border-strong: #d6d8dd;
   --text: #0c0d10;
   --text2: #50545c;
-  --text3: #6b7079;
+  --text3: #656a73;
   --ink: #0c0d10;
   --ink-hover: #23262c;
   --accent: #c6f36b;
@@ -58,3 +58,6 @@ button { font-family: inherit; }
 }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.skipLink { position: absolute; left: 8px; top: -60px; z-index: 100; background: #0e0f11; color: #fff; padding: 12px 16px; border-radius: 12px; font-weight: 650; }
+.skipLink:focus { top: 8px; }

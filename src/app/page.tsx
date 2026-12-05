@@ -17,7 +17,7 @@ export default function HomePage() {
   return (
     <AppShell
       wide
-      right={<Link href="/merchant/signup" className={p.signIn}>Sign in</Link>}
+      right={<Link href="/merchant/signin" className={p.signIn}>Sign in</Link>}
     >
       <section className={p.hero}>
         <div className={p.copy}>

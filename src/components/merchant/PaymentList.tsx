@@ -16,7 +16,7 @@ export function PaymentList({ payments, limit }: { payments: PaymentRowData[]; l
     <>
       <div className={m.seg} role="tablist" aria-label="Filter payments">
         {FILTERS.map((f) => (
-          <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} className={`${m.segBtn} ${filter === f.key ? m.segOn : ""}`} onClick={() => setFilter(f.key)}>{f.label}</button>
+          <button key={f.key} type="button" aria-pressed={filter === f.key} className={`${m.segBtn} ${filter === f.key ? m.segOn : ""}`} onClick={() => setFilter(f.key)}>{f.label}</button>
         ))}
       </div>
       <div className={`${m.card} ${m.cardTight}`}>
