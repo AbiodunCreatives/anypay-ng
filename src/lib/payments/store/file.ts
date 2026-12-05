@@ -1,5 +1,6 @@
 import "server-only";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { PaymentStore } from "./interface";
 import type { Payment, Attempt } from "../types";
@@ -51,6 +52,25 @@ export class FileStore implements PaymentStore {
 
   async setAttempt(attempt: Attempt): Promise<void> {
     await writeJson(join(DATA_DIR, `attempt-${attempt.id}.json`), attempt);
+  }
+
+  private kvPath(key: string): string {
+    return join(DATA_DIR, `kv-${createHash("sha256").update(key).digest("hex").slice(0, 40)}.json`);
+  }
+
+  async getKV<T>(key: string): Promise<T | null> {
+    const e = await readJson<{ value: T; exp: number | null }>(this.kvPath(key));
+    if (!e) return null;
+    if (e.exp !== null && e.exp < Date.now()) return null;
+    return e.value;
+  }
+
+  async setKV<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+    await writeJson(this.kvPath(key), { value, exp: ttlSeconds ? Date.now() + ttlSeconds * 1000 : null });
+  }
+
+  async delKV(key: string): Promise<void> {
+    await rm(this.kvPath(key), { force: true });
   }
 
   async acquireLock(paymentId: string, ttlMs = 15_000): Promise<() => Promise<void>> {

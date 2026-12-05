@@ -24,6 +24,26 @@ export type Payment = {
   paidAttemptId?: string;
   paidSignature?: string;
   paidSlot?: string;
+  /** Set when the payment was created by a signed-in merchant (absent for the single-merchant admin flow). */
+  merchantId?: string;
+  note?: string;
+  /** unix ms when the payment was verified on-chain */
+  paidAt?: number;
+  /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */
+  payout?: PayoutRecord;
+};
+
+export type PayoutStatus = "INIT" | "PROCESSING" | "COMPLETED" | "ERROR";
+
+export type PayoutRecord = {
+  mode: "mock" | "paj";
+  orderId: string;
+  status: PayoutStatus;
+  bankName: string;
+  accountLast4: string;
+  accountName: string;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type AttemptStatus =
@@ -80,4 +100,12 @@ export type PublicPayment = {
   rate: Payment["rate"];
   paidSignature?: string;
   paidSlot?: string;
+  note?: string;
+  paidAt?: number;
+  /** true when the merchant is paid out in naira to a bank account */
+  settlesToBank?: boolean;
+  /** Present when the merchant is paid out in naira. `demo: true` means the payout is simulated. */
+  payout?: PublicPayout;
 };
+
+export type PublicPayout = { status: PayoutStatus; demo: boolean; bankName: string; accountLast4: string };

@@ -15,6 +15,7 @@ import {
 import { getStore } from "./store";
 import { transition, canStartAttempt, type PaymentStatus } from "./stateMachine";
 import type { Payment, Attempt, PublicPayment } from "./types";
+import { toPublicPayout } from "./publicPayout";
 import { validateFiatAmount, fiatToUsdcAtomic, isFiatAllowed } from "@/lib/money/fiat";
 import { ceilDiv, toScaledBigint, formatUnits } from "@/lib/money/units";
 import { getFiatRate, getTokenPrices, getTokensMulti } from "@/lib/coingecko/client";
@@ -36,6 +37,9 @@ export async function createPayment(opts: {
   fiatCurrency: string;
   fiatAmount: string;
   idempotencyKey: string;
+  /** set when a signed-in merchant creates the link */
+  merchantId?: string;
+  note?: string;
 }): Promise<Payment> {
   const store = await getStore();
 
@@ -103,6 +107,8 @@ export async function createPayment(opts: {
     expiresAt: now + PAYMENT_TTL_SECONDS * 1000,
     idempotencyKey: opts.idempotencyKey,
     attempts: [],
+    ...(opts.merchantId ? { merchantId: opts.merchantId } : {}),
+    ...(opts.note ? { note: opts.note } : {}),
   };
 
   await store.setPayment(payment);
@@ -111,10 +117,14 @@ export async function createPayment(opts: {
 
 // ── Get Public Payment View ───────────────────────────────────────────────────
 
-export function toPublicPayment(payment: Payment): PublicPayment {
+export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME): PublicPayment {
   return {
     id: payment.id,
-    merchantName: env.MERCHANT_NAME,
+    merchantName,
+    ...(payment.note ? { note: payment.note } : {}),
+    ...(payment.merchantId ? { settlesToBank: true } : {}),
+    ...(payment.paidAt ? { paidAt: payment.paidAt } : {}),
+    ...(payment.payout ? { payout: toPublicPayout(payment.payout) } : {}),
     fiatCurrency: payment.fiatCurrency,
     fiatAmount: payment.fiatAmount,
     usdcTargetAtomic: payment.usdcTargetAtomic,
@@ -834,6 +844,7 @@ export async function getPaymentStatus(paymentId: string): Promise<PaymentStatus
         payment.paidAttemptId = attempt.id;
         payment.paidSignature = attempt.signature;
         payment.paidSlot = verifyResult.slot.toString();
+        payment.paidAt = Date.now();
         attempt.status = "confirmed";
         attempt.updatedAt = Date.now();
         await Promise.all([store.setPayment(payment), store.setAttempt(attempt)]);

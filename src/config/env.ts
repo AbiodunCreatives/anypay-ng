@@ -16,6 +16,7 @@ const serverSchema = z.object({
   MERCHANT_ADMIN_TOKEN: z.string().min(16),
   APP_ORIGIN: z.string().url().default("http://localhost:3000"),
   PAYMENTS_MODE: z.enum(["live", "fixture"]).default("live"),
+  PAYOUTS_MODE: z.enum(["mock", "paj"]).default("mock"), // mock = simulated naira payouts, labelled Demo in the UI
   PAYMENTS_STORE: z.enum(["memory", "file", "redis"]).default("file"),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),

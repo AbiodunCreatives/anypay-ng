@@ -4,6 +4,16 @@
  * Pure module, safe to import on the client. Never show a raw code to the shopper.
  */
 const ERROR_COPY: Record<string, string> = {
+  // merchant side
+  BANK_REQUIRED: "Add your bank account first, so we know where to send your naira.",
+  UNAUTHORIZED: "Please sign in again.",
+  CODE_WRONG: "That code isn't right. Check it and try again.",
+  CODE_EXPIRED: "That code has expired. Go back and ask for a new one.",
+  INVALID_CONTACT: "Enter a valid email or a Nigerian phone number, like 0803 123 4567.",
+  INVALID_BUSINESS_NAME: "Enter your business name (2 to 60 characters).",
+  ACCOUNT_NOT_FOUND: "We couldn't find that account. Check the bank and the 10 digits.",
+  ACCOUNT_UNAVAILABLE: "We couldn't check that account right now. Try again in a moment.",
+  ACCOUNT_INVALID: "That bank or account number doesn't look right.",
   // status-panel failures
   TX_FAILED: "Your payment didn't go through. Only a small network fee was used. You can try again.",
   BLOCKHASH_EXPIRED: "Your payment didn't go through, and nothing was taken. You can try again.",
@@ -32,7 +42,6 @@ const ERROR_COPY: Record<string, string> = {
   INVALID_MINT: "That doesn't look like a Solana token address. Check it and try again.",
   PRICE_MOVING: "This token's price is moving fast. Tap to get a fresh quote.",
   // merchant form
-  UNAUTHORIZED: "That admin token isn't right. Check it and try again.",
   INVALID_INPUT: "Enter a valid amount.",
   AMOUNT_INVALID: "Enter a valid amount.",
   AMOUNT_TOO_LARGE: "That amount is above the demo limit. Try a smaller amount.",

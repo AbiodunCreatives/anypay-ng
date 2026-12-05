@@ -10,6 +10,11 @@ export interface PaymentStore {
   getAttempt(id: string): Promise<Attempt | null>;
   setAttempt(attempt: Attempt): Promise<void>;
 
+  // Small generic key/value (merchants, sessions, one-time codes, per-merchant payment index).
+  getKV<T>(key: string): Promise<T | null>;
+  setKV<T>(key: string, value: T, ttlSeconds?: number): Promise<void>;
+  delKV(key: string): Promise<void>;
+
   /**
    * Acquire a mutex lock for a payment to prevent concurrent state transitions.
    * Returns a release function. Throws if the lock cannot be acquired within the timeout.

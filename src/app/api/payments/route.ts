@@ -1,20 +1,28 @@
 export const runtime = "nodejs";
 import { z } from "zod";
 import { createPayment, toPublicPayment } from "@/lib/payments/service";
-import { verifyAdminToken, errorResponse } from "@/lib/security/headers";
+import { verifyAdminToken, errorResponse, hasForeignOrigin } from "@/lib/security/headers";
+import { merchantFromRequest, indexPayment } from "@/lib/merchants/service";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { env } from "@/config/env";
 
 const CreatePaymentSchema = z.object({
   fiatCurrency: z.string().min(1).max(10),
   fiatAmount: z.string().min(1).max(20),
+  note: z.string().trim().max(80).optional(),
 });
 
 export async function POST(request: Request) {
-  // Admin token check
+  // Signed-in merchant (session cookie) or the admin token (single-merchant API use).
   const auth = request.headers.get("authorization");
   const token = auth?.startsWith("Bearer ") ? auth.slice(7) : null;
-  if (!verifyAdminToken(token)) return errorResponse("UNAUTHORIZED", undefined, 401);
+  const merchant = token ? null : await merchantFromRequest(request);
+  if (merchant) {
+    if (hasForeignOrigin(request)) return errorResponse("FOREIGN_ORIGIN", undefined, 403);
+    if (!merchant.bankCode) return errorResponse("BANK_REQUIRED", undefined, 409);
+  } else if (!verifyAdminToken(token)) {
+    return errorResponse("UNAUTHORIZED", undefined, 401);
+  }
 
   // Rate limit
   const ip = getClientIp(request);
@@ -32,9 +40,14 @@ export async function POST(request: Request) {
   if (!parsed.success) return errorResponse("INVALID_INPUT", parsed.error.message);
 
   try {
-    const payment = await createPayment({ ...parsed.data, idempotencyKey });
+    const { note, ...rest } = parsed.data;
+    const payment = await createPayment({
+      ...rest, idempotencyKey,
+      ...(merchant ? { merchantId: merchant.id, fiatCurrency: "ngn", ...(note ? { note } : {}) } : {}),
+    });
+    if (merchant) await indexPayment(merchant.id, payment.id);
     return Response.json(
-      { payment: toPublicPayment(payment), url: `${env.APP_ORIGIN}/pay/${payment.id}` },
+      { payment: toPublicPayment(payment, merchant?.businessName), url: `${env.APP_ORIGIN}/pay/${payment.id}` },
       { status: 201 }
     );
   } catch (e) {

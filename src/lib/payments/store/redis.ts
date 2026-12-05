@@ -42,6 +42,19 @@ export class RedisStore implements PaymentStore {
     await this.redis.set(`attempt:${attempt.id}`, attempt, { ex: 86400 * 2 });
   }
 
+  async getKV<T>(key: string): Promise<T | null> {
+    return this.redis.get<T>(`kv:${key}`);
+  }
+
+  async setKV<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+    if (ttlSeconds) await this.redis.set(`kv:${key}`, value, { ex: ttlSeconds });
+    else await this.redis.set(`kv:${key}`, value);
+  }
+
+  async delKV(key: string): Promise<void> {
+    await this.redis.del(`kv:${key}`);
+  }
+
   async acquireLock(paymentId: string, ttlMs = 15_000): Promise<() => Promise<void>> {
     const key = `lock:${paymentId}`;
     const ttlSeconds = Math.ceil(ttlMs / 1000);

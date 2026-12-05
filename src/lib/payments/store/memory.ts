@@ -35,6 +35,23 @@ export class MemoryStore implements PaymentStore {
     this.attempts.set(attempt.id, attempt);
   }
 
+  private kv = new Map<string, { value: unknown; exp: number | null }>();
+
+  async getKV<T>(key: string): Promise<T | null> {
+    const e = this.kv.get(key);
+    if (!e) return null;
+    if (e.exp !== null && e.exp < Date.now()) { this.kv.delete(key); return null; }
+    return e.value as T;
+  }
+
+  async setKV<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+    this.kv.set(key, { value, exp: ttlSeconds ? Date.now() + ttlSeconds * 1000 : null });
+  }
+
+  async delKV(key: string): Promise<void> {
+    this.kv.delete(key);
+  }
+
   async acquireLock(paymentId: string, ttlMs = 15_000): Promise<() => Promise<void>> {
     const start = Date.now();
     while (this.locks.has(paymentId)) {
@@ -56,5 +73,6 @@ export class MemoryStore implements PaymentStore {
     this.attempts.clear();
     this.byIdempotency.clear();
     this.locks.clear();
+    this.kv.clear();
   }
 }
