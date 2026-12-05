@@ -11,7 +11,7 @@ import { Confetti } from "@/components/merchant/Confetti";
 import { Icon } from "@/components/Icon";
 import { merchantStatus, merchantTimeline } from "@/lib/payouts/status";
 import { usePoll } from "@/lib/ui/usePoll";
-import { formatNaira, formatFull, formatReference } from "@/lib/ui/format";
+import { formatNaira, formatFull, formatReference, isOnChainSignature } from "@/lib/ui/format";
 import { formatUsdc } from "@/lib/money/format";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { PaymentStatus } from "@/lib/payments/stateMachine";
@@ -63,7 +63,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
   const paid = view === "paid" || view === "naira_sent" || (view === "failed" && status === "confirmed");
   const wa = `https://wa.me/?text=${encodeURIComponent(`Pay ${businessName} ${fiat}${payment.note ? ` for ${payment.note}` : ""} with any Solana token: ${url}`)}`;
-  const solscan = signature ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
+  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
 
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }

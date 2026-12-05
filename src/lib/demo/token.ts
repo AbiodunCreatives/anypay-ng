@@ -38,7 +38,7 @@ export const isDemoToken = (t: string) => t.startsWith("d.") && t.split(".").len
 export type CompactPayment = {
   a: string; c: string; u: string; um: string; r: string; rs: Payment["rate"]["source"];
   rl: number; rf: number; s: Payment["status"]; t: number; l: number; e: number;
-  mid?: string; mn?: string; n?: string; w?: string; pa?: number; ps?: string; po?: PayoutRecord;
+  mid?: string; mn?: string; n?: string; w?: string; pa?: number; ps?: string; po?: PayoutRecord; bn?: string; l4?: string;
 };
 
 export function compactPayment(p: Payment, merchantName?: string): CompactPayment {
@@ -53,6 +53,8 @@ export function compactPayment(p: Payment, merchantName?: string): CompactPaymen
     ...(p.paidAt ? { pa: p.paidAt } : {}),
     ...(p.paidSignature ? { ps: p.paidSignature } : {}),
     ...(p.payout ? { po: p.payout } : {}),
+    ...(p.bankName ? { bn: p.bankName } : {}),
+    ...(p.accountLast4 ? { l4: p.accountLast4 } : {}),
   };
 }
 
@@ -77,6 +79,8 @@ export function inflatePayment(token: string, b: CompactPayment): Payment {
     ...(b.pa ? { paidAt: b.pa } : {}),
     ...(b.ps ? { paidSignature: b.ps } : {}),
     ...(b.po ? { payout: b.po } : {}),
+    ...(b.bn ? { bankName: b.bn } : {}),
+    ...(b.l4 ? { accountLast4: b.l4 } : {}),
   };
 }
 

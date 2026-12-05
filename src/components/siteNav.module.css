@@ -3,8 +3,10 @@
   justify-content: flex-start;
   align-items: center;
   gap: 16px;
-  position: sticky;
-  top: 12px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
   z-index: 1000;
   width: min(1120px, calc(100% - 24px));
   height: 60px;

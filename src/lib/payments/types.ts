@@ -29,6 +29,9 @@ export type Payment = {
   note?: string;
   /** Hosted demo only: shop name carried in the signed payment token. */
   demoMerchantName?: string;
+  /** Hosted demo: merchant payout bank, carried in the signed token. */
+  bankName?: string;
+  accountLast4?: string;
   /** unix ms when the payment was verified on-chain */
   paidAt?: number;
   /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */

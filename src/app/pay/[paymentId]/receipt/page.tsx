@@ -8,7 +8,7 @@ import { AppShell } from "@/components/AppShell";
 import { formatUsdc, formatTokenAmount, sanitizeTokenString } from "@/lib/money/format";
 import s from "@/components/ui.module.css";
 import { DemoBadge } from "@/components/merchant/MerchantFrame";
-import { formatFull, formatReference } from "@/lib/ui/format";
+import { formatFull, formatReference, isOnChainSignature } from "@/lib/ui/format";
 import { ReceiptActions } from "./ReceiptActions";
 
 export default async function ReceiptPage({ params }: { params: Promise<{ paymentId: string }> }) {
@@ -31,7 +31,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const rate = fmt(payment.rate.fiatPerUsdc, 2);
   const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
   const cluster = env.SOLANA_CLUSTER;
-  const solscanUrl = payment.paidSignature
+  const solscanUrl = isOnChainSignature(payment.paidSignature)
     ? `https://solscan.io/tx/${payment.paidSignature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}`
     : null;
   const paidAt = formatFull(payment.paidAt ?? attempt?.updatedAt ?? payment.createdAt);
@@ -65,14 +65,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
               <div className={s.line}>
                 <span className={s.lineLabel}>Naira to merchant&apos;s bank</span>
                 <span className={s.lineValue}>
-                  {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Being sorted out. You don't need to do anything." : "On its way"} · {payout.bankName}
+                  {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Being sorted out. You don't need to do anything." : "On its way"} · {payout.bankName}{payout.accountLast4 ? ` ••${payout.accountLast4}` : ""}
                   {payout.mode === "mock" && <span className={s.small} style={{ display: "block", fontWeight: 500 }}>Demo: simulated, no real naira moved</span>}
                 </span>
               </div>
             )}
             <div className={s.line}><span className={s.lineLabel}>Date</span><span className={s.lineValue}>{paidAt}</span></div>
             <div className={s.line}><span className={s.lineLabel}>Reference</span><span className={`${s.lineValue} ${s.mono}`}>{formatReference(payment.id)}</span></div>
-            {payment.paidSignature && (
+            {isOnChainSignature(payment.paidSignature) && payment.paidSignature && (
               <div className={s.line}>
                 <span className={s.lineLabel}>Transaction</span>
                 <span className={`${s.lineValue} ${s.mono}`}>{payment.paidSignature.slice(0, 6)}…{payment.paidSignature.slice(-6)}</span>

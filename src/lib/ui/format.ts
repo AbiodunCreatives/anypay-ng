@@ -23,7 +23,17 @@ export function formatFull(ms: number): string {
   return `${d}, ${time(ms)} WAT`;
 }
 
-/** Payment id as readable groups: "DEMO PAID PAYM". */
+/** Short human reference, stable for a given payment: "AP-DEMOPA". */
 export function formatReference(id: string): string {
-  return (id.slice(0, 12).toUpperCase().match(/.{1,4}/g) ?? []).join(" ");
+  // Signed demo tokens use the HMAC tail so the code stays short and unique.
+  const src = id.startsWith("d.") ? (id.split(".")[2] ?? id) : id;
+  const code = src.replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase().padStart(6, "X");
+  return `AP-${code}`;
+}
+
+/** True only for a real on-chain signature, not the hosted-demo placeholder. */
+export function isOnChainSignature(sig?: string | null): boolean {
+  if (!sig) return false;
+  if (/^demo/i.test(sig)) return false;
+  return sig.length >= 32;
 }

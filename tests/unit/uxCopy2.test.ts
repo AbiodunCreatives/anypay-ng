@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { describePayment, payoutStepLabel } from "@/lib/checkout/copy";
 import { createPaymentRequest } from "@/lib/ui/createPayment";
-import { formatFull, formatReference, formatWhen } from "@/lib/ui/format";
+import { formatFull, formatReference, formatWhen, isOnChainSignature } from "@/lib/ui/format";
 
 describe("buyer copy", () => {
   it("never says merchant gets USDC for bank-settled shops, and labels demo", () => {
@@ -42,5 +42,13 @@ describe("time and reference formatting", () => {
     // 23:30 WAT is still 5 Dec in WAT even though it is 22:30 UTC
     expect(formatWhen(Date.parse("2026-12-05T23:30:00+01:00"), Date.parse("2026-12-05T23:50:00+01:00"))).toBe("Today, 11:30 PM");
   });
-  it("groups references", () => { expect(formatReference("demoPaidPayment0000001")).toBe("DEMO PAID PAYM"); });
+  it("hides simulated signatures", () => {
+    expect(isOnChainSignature("demo-simulated")).toBe(false);
+    expect(isOnChainSignature("5".repeat(64))).toBe(true);
+    expect(isOnChainSignature(undefined)).toBe(false);
+  });
+  it("groups references", () => {
+    expect(formatReference("demoPaidPayment0000001")).toBe("AP-DEMOPA");
+    expect(formatReference("d.abc.tlhQk6splk6yhCBT9vy2DK")).toBe("AP-TLHQK6");
+  });
 });

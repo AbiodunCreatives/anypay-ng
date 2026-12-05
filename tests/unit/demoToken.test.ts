@@ -16,13 +16,15 @@ describe("demo tokens", () => {
       id: "x", merchantWallet: "11111111111111111111111111111112", fiatCurrency: "ngn", fiatAmount: "15000",
       usdcMint: "mint", usdcTargetAtomic: "10344828", rate: { fiatPerUsdc: "1450", source: "demo:fixed-rate" as const, lastUpdatedAt: 1, fetchedAt: 1 },
       status: "created" as const, createdAt: 1, priceLockedUntil: 2, expiresAt: 3, idempotencyKey: "k", attempts: [],
-      merchantId: "m1", note: "Phone case",
+      merchantId: "m1", note: "Phone case", bankName: "Zenith Bank", accountLast4: "4321",
     } satisfies Payment;
     const token = signPayment(base, "Funke Phones");
     const p = decodePayment(token);
     expect(p?.fiatAmount).toBe("15000");
     expect(p?.demoMerchantName).toBe("Funke Phones");
     expect(p?.note).toBe("Phone case");
+    expect(p?.bankName).toBe("Zenith Bank");
+    expect(p?.accountLast4).toBe("4321");
     expect(p?.id).toBe(token);
     expect(inflatePayment(token, compactPayment(base, "Funke Phones")).usdcTargetAtomic).toBe("10344828");
   });

@@ -44,6 +44,8 @@ export async function createPayment(opts: {
   merchantId?: string;
   note?: string;
   merchantName?: string;
+  bankName?: string;
+  accountLast4?: string;
 }): Promise<Payment> {
   const store = await getStore();
 
@@ -119,6 +121,8 @@ export async function createPayment(opts: {
     ...(opts.merchantId ? { merchantId: opts.merchantId } : {}),
     ...(opts.note ? { note: opts.note } : {}),
     ...(opts.merchantName ? { demoMerchantName: opts.merchantName } : {}),
+    ...(opts.bankName ? { bankName: opts.bankName } : {}),
+    ...(opts.accountLast4 ? { accountLast4: opts.accountLast4 } : {}),
   };
 
   if ((await import("@/lib/demo/token")).isHostedDemo()) {

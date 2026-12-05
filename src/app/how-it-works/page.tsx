@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import p from "../page.module.css";
 import { SiteNav } from "@/components/SiteNav";
-import { DemoBadge } from "@/components/merchant/MerchantFrame";
-import { isDemoPayouts } from "@/lib/payouts";
 
 export const metadata: Metadata = { title: "How it works" };
 
@@ -14,14 +12,12 @@ const STEPS = [
 ];
 
 export default function HowItWorksPage() {
-  const demo = isDemoPayouts();
   return (
-    <div className={p.shell}>
+    <div className={p.shell} style={{ height: "auto", minHeight: "100svh", overflow: "auto", background: "#eeeaf8" }}>
       <SiteNav />
       <main id="main" className={p.stepsPage}>
-        {demo && <div className={p.demo}><DemoBadge text="Demo: naira payouts are simulated until PAJ Cash is connected" /></div>}
         <h1 className={p.h1}>How it works</h1>
-        <p className={p.lead} style={{ marginLeft: 0, textAlign: "left" }}>Three steps, from sign-up to naira in your bank.</p>
+        <p className={p.lead}>Three steps, from sign-up to naira in your bank.</p>
         <ol className={p.steps}>
           {STEPS.map((s) => (
             <li key={s.n} className={p.step}>

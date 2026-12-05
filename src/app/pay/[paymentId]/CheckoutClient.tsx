@@ -1,4 +1,5 @@
 "use client";
+import { isOnChainSignature } from "@/lib/ui/format";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -174,7 +175,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
     return () => { live = false; clearInterval(t); };
   }, [status, payment.id, payment.settlesToBank, payoutDone]);
 
-  const solscan = signature ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
+  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
 
   // ── Confirmed (only after server-side verifyPayment) ───────────────────
   if (status === "confirmed") {
