@@ -9,7 +9,7 @@ import { StatusPill } from "@/components/merchant/StatusPill";
 import { Confetti } from "@/components/merchant/Confetti";
 import { Icon } from "@/components/Icon";
 import { merchantStatus, merchantTimeline } from "@/lib/payouts/status";
-import { formatNaira, formatFull } from "@/lib/ui/format";
+import { formatNaira, formatFull, formatReference } from "@/lib/ui/format";
 import { formatUsdc } from "@/lib/money/format";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { PaymentStatus } from "@/lib/payments/stateMachine";
@@ -59,12 +59,13 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   }
 
   return (
-    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"} demo={demo && paid}>
+    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"} demo={demo}>
       {paid ? (
         <div className={m.success}>
           <Confetti />
           <div className={m.badge3d}><Icon name="check" size={46} strokeWidth={3} /></div>
-          <h2 className={m.successTitle}>{view === "naira_sent" ? "Naira sent" : "Paid on Solana"}</h2>
+          <h2 className={m.successTitle}>Payment confirmed</h2>
+          <p className={m.goodsBanner} role="status">You can hand over the goods now.</p>
           <div className={m.bigNum} style={{ marginTop: 10 }}><small>₦</small>{fiat.slice(1)}</div>
           {payment.note && <span className={m.noteChip}>{payment.note}</span>}
         </div>
@@ -88,6 +89,11 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
 
       <section className={m.card} aria-label="Progress">
         <div className={m.sectionHead} style={{ marginBottom: 16 }}><h2 className={m.h2}>Progress</h2><StatusPill status={view} /></div>
+        {view === "failed" && status === "confirmed" && (
+          <div className={m.verifyBad} style={{ padding: 14, borderRadius: 16, marginBottom: 16, fontSize: 14 }} role="alert">
+            Your customer&apos;s payment is confirmed. Your naira payout needs attention. Quote reference <b className={m.mono}>{formatReference(payment.id)}</b> to support.
+          </div>
+        )}
         <Timeline steps={merchantTimeline(view)} subs={{
           2: bank ? `${bank.name} ••${bank.last4}${payout?.demo || (demo && !payout) ? " · Demo: simulated" : ""}` : undefined,
         }} />
@@ -100,7 +106,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
             <div className={m.line}><span className={m.lineK}>USDC received</span><span className={m.lineV}>{usdc} USDC</span></div>
             <div className={m.line}><span className={m.lineK}>Rate</span><span className={m.lineV}>1 USDC = {formatNaira(payment.rate.fiatPerUsdc, 2)}</span></div>
             {paidAt && <div className={m.line}><span className={m.lineK}>Paid</span><span className={m.lineV}>{formatFull(paidAt)}</span></div>}
-            <div className={m.line}><span className={m.lineK}>Reference</span><span className={`${m.lineV} ${m.mono}`}>{payment.id.slice(0, 10)}</span></div>
+            <div className={m.line}><span className={m.lineK}>Reference</span><span className={`${m.lineV} ${m.mono}`}>{formatReference(payment.id)}</span></div>
             {solscan && <div className={m.line}><span className={m.lineK}>Transaction</span><a className={m.link} href={solscan} target="_blank" rel="noopener noreferrer">Solscan ↗</a></div>}
           </div>
         </section>
@@ -108,9 +114,9 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
 
       {paid && (
         <div className={`${m.noPrint}`} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <button type="button" className={m.btnBlack} onClick={() => window.print()}><Icon name="download" size={20} />Download receipt</button>
+          <button type="button" className={m.btnBlack} onClick={() => window.print()}><Icon name="download" size={20} />Download or print receipt</button>
           <div className={m.btnRow2}>
-            <Link href={`/pay/${payment.id}/receipt`} className={`${m.btnWhite} ${m.btnSm}`}>Buyer receipt</Link>
+            <Link href={`/pay/${payment.id}/receipt`} className={`${m.btnWhite} ${m.btnSm}`}>Open buyer receipt</Link>
             <Link href="/merchant/new" className={`${m.btnWhite} ${m.btnSm}`}>New payment</Link>
           </div>
         </div>

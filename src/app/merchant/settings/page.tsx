@@ -25,7 +25,7 @@ export default function SettingsPage() {
           <div className={m.card} style={{ padding: "6px 18px" }}>
             <div className={m.setRow}><span className={m.setK}>Payout bank</span><span className={m.setV}>{data.merchant.bank ? `${data.merchant.bank.name} ••${data.merchant.bank.last4}` : "Not set"}</span></div>
             <div className={m.setRow}><span className={m.setK}>Payouts</span><span className={m.setV}>{data.demoPayouts ? "Demo (simulated)" : "PAJ Cash"}</span></div>
-            <div className={m.setRow}><span className={m.setK}>Sign-in</span><span className={m.setV}>{data.demo ? "Demo code" : "Code"}</span></div>
+            {data.demo && <div className={m.setRow}><span className={m.setK}>Sign-in</span><span className={m.setV}>Demo code</span></div>}
             <Link href="/merchant/bank" className={m.setRow}><span className={m.setK}>Change bank account</span><Icon name="chevron" size={18} /></Link>
           </div>
           <button type="button" className={m.btnWhite} onClick={signOut}><Icon name="logout" size={20} />Sign out</button>

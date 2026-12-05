@@ -35,6 +35,7 @@ describe("merchant status mapping", () => {
     expect(merchantTimeline("naira_sent").map((s) => s.state)).toEqual(["done", "done", "done"]);
     expect(merchantTimeline("failed").map((s) => s.state)).toEqual(["done", "done", "error"]);
     expect(merchantTimeline("naira_sent")[2].label).toBe("Naira sent to your bank");
+    expect(merchantTimeline("paid")[2].label).toBe("Naira on its way to your bank");
   });
 });
 
@@ -59,6 +60,18 @@ describe("dashboard summary", () => {
     expect(r.payments.map((p) => p.id)).toEqual(["c", "b", "a", "d"]);
     expect(r.payments.find((p) => p.id === "a")?.status).toBe("naira_sent");
     expect(r.payments.find((p) => p.id === "a")?.payout).toMatchObject({ demo: true, accountLast4: "4821" });
+  });
+  it("tracks naira in transit and payouts needing attention", () => {
+    const t = Date.parse("2026-12-05T10:00:00+01:00");
+    const r = summarize([
+      mk("a", "1000", t, { status: "confirmed", paidAt: t, payout: payout("PROCESSING") }),
+      mk("b", "2000", t, { status: "confirmed", paidAt: t }), // confirmed, order not created yet: in transit
+      mk("c", "4000", t, { status: "confirmed", paidAt: t, payout: payout("COMPLETED") }),
+      mk("d", "8000", t, { status: "confirmed", paidAt: t, payout: payout("ERROR") }),
+      mk("e", "16000", t), // waiting
+    ], NOW);
+    expect(r.inTransit).toBe(3000);
+    expect(r.needsAttention).toBe(1);
   });
   it("does not expose account name or order id", () => {
     const r = summarize([mk("a", "1", NOW, { status: "confirmed", payout: payout("INIT") })], NOW);

@@ -30,6 +30,12 @@ export default function DashboardPage() {
         </div>
         <div>
           <div className={m.bigNum}><small>₦</small>{formatNaira(data.receivedToday).slice(1)}</div>
+          {(data.inTransit > 0 || data.needsAttention > 0) && (
+            <p className={m.gradSub} style={{ fontWeight: 650 }}>
+              {data.inTransit > 0 && <>On its way to your bank: {formatNaira(data.inTransit)}. </>}
+              {data.needsAttention > 0 && <>{data.needsAttention} payout{data.needsAttention === 1 ? "" : "s"} need attention.</>}
+            </p>
+          )}
           <p className={m.gradSub}>{bank ? <>Payouts to {bank.name} ••{bank.last4}</> : "Add a bank account to get paid"}</p>
         </div>
       </section>

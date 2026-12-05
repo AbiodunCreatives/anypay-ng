@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/payments/store";
 import { toPublicPayment } from "@/lib/payments/service";
+import { isDemoPayouts } from "@/lib/payouts";
 import { refreshPayout } from "@/lib/payouts/service";
 import type { Merchant } from "@/lib/merchants/types";
 import { env } from "@/config/env";
@@ -18,7 +19,7 @@ export default async function PayPage({ params }: { params: Promise<{ paymentId:
 
   return (
     <CheckoutClient
-      payment={toPublicPayment(settled, merchantName)}
+      payment={toPublicPayment(settled, merchantName, isDemoPayouts())}
       merchantName={merchantName}
       cluster={env.SOLANA_CLUSTER}
     />

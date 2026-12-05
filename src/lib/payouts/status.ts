@@ -35,10 +35,10 @@ export function matchesFilter(status: MerchantStatus, filter: StatusFilter): boo
 export type TimelineStep = { label: string; state: "done" | "active" | "todo" | "error" };
 
 export function merchantTimeline(status: MerchantStatus): TimelineStep[] {
-  const labels = ["Waiting for payment", "Paid on Solana", "Naira sent to your bank"];
+  const labels = ["Waiting for payment", "Payment confirmed on Solana", status === "naira_sent" ? "Naira sent to your bank" : "Naira on its way to your bank"];
   const at = status === "naira_sent" ? 3 : status === "paid" ? 2 : status === "waiting" ? 0 : status === "failed" ? 2 : 0;
   return labels.map((label, i) => {
-    if (status === "failed" && i === 2) return { label: "Payout failed. We'll retry it", state: "error" as const };
+    if (status === "failed" && i === 2) return { label: "Payout needs attention", state: "error" as const };
     if (i < at) return { label, state: "done" as const };
     if (i === at) return { label, state: "active" as const };
     return { label, state: "todo" as const };

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import p from "./page.module.css";
 import { Icon, type IconName } from "@/components/Icon";
+import { DemoBadge } from "@/components/merchant/MerchantFrame";
+import { isDemoPayouts } from "@/lib/payouts";
 import { AppShell } from "@/components/AppShell";
 
 const STEPS: { icon: IconName; title: string; body: string }[] = [
@@ -11,6 +13,7 @@ const STEPS: { icon: IconName; title: string; body: string }[] = [
 ];
 
 export default function HomePage() {
+  const demo = isDemoPayouts();
   return (
     <AppShell
       wide
@@ -31,6 +34,7 @@ export default function HomePage() {
             <Link href="/merchant/signup" className={p.btnDark}>Start accepting payments</Link>
             <a href="#how" className={p.btnLight}>How it works</a>
           </div>
+          {demo && <div style={{ marginTop: 18 }}><DemoBadge text="Demo: naira payouts are simulated until PAJ Cash is connected" /></div>}
           <ul className={p.trust}>
             <li><Icon name="shield" size={18} />No wallet connect for buyers</li>
             <li><Icon name="shield" size={18} />Thin tokens blocked automatically</li>
@@ -41,7 +45,7 @@ export default function HomePage() {
         <div className={p.phoneWrap} aria-hidden>
           <div className={p.phone}>
             <div className={p.grad}>
-              <span className={p.gradLabel}>Received today</span>
+              <span className={p.gradLabel}>Received today · example</span>
               <div className={p.gradNum}><small>₦</small>265,000</div>
               <span className={p.gradSub}>Payouts to GTBank ••4821</span>
             </div>
@@ -59,7 +63,7 @@ export default function HomePage() {
               ))}
             </div>
           </div>
-          <p className={p.caption}>Example data</p>
+          <p className={p.caption}>Example data, not a real shop</p>
         </div>
       </section>
 
@@ -93,7 +97,7 @@ export default function HomePage() {
       <section className={p.final}>
         <h2 className={p.h2}>Ready in about a minute</h2>
         <Link href="/merchant/signup" className={p.btnDark}>Create your merchant account</Link>
-        <p className={p.fine}>Hackathon build. Naira payouts are simulated (Demo) until PAJ Cash is connected.</p>
+        {demo && <p className={p.fine}>Hackathon build. Naira payouts are simulated (Demo) until PAJ Cash is connected.</p>}
       </section>
     </AppShell>
   );

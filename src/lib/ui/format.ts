@@ -17,6 +17,13 @@ export function formatWhen(ms: number, now: number): string {
   return `${d}, ${time(ms)}`;
 }
 
+/** "5 Dec 2026, 9:24 PM WAT" (12-hour, same style as formatWhen). */
 export function formatFull(ms: number): string {
-  return `${new Date(ms).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: WAT })} WAT`;
+  const d = new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: WAT });
+  return `${d}, ${time(ms)} WAT`;
+}
+
+/** Payment id as readable groups: "DEMO PAID PAYM". */
+export function formatReference(id: string): string {
+  return (id.slice(0, 12).toUpperCase().match(/.{1,4}/g) ?? []).join(" ");
 }

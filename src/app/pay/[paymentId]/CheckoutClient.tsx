@@ -4,6 +4,8 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { TokenListItem, PendingQuote } from "@/lib/payments/service";
+import { DemoBadge } from "@/components/merchant/MerchantFrame";
+import { describePayment, payoutStepLabel } from "@/lib/checkout/copy";
 import { AppShell } from "@/components/AppShell";
 import { Attribution } from "@/components/Attribution";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -162,6 +164,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   if (status === "confirmed") {
     return (
       <AppShell cluster={cluster}>
+        {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
         <div className={`${s.card} ${s.cardFlush}`}>
           <div className={s.success}>
             <div className={s.check} aria-hidden>
@@ -169,7 +172,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
             </div>
             <p className={s.eyebrow}>Paid ✓</p>
             <div className={s.successAmount}>{fiat}</div>
-            <p className={s.muted}>{merchantName} received {usdc} USDC.</p>
+            <p className={s.muted}>{payment.settlesToBank ? `${merchantName} has been paid.` : `${merchantName} received ${usdc} USDC.`}</p>
           </div>
           <div className={s.section}>
             {payment.settlesToBank && (
@@ -178,7 +181,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Paid on Solana</li>
                 <li className={`${s.tlItem} ${payout?.status === "COMPLETED" ? s.tlDone : s.tlActive}`}>
                   <span className={s.tlDot}>{payout?.status === "COMPLETED" ? "✓" : ""}</span>
-                  <span>Naira sent to the merchant&apos;s bank{payout?.demo && <span className={s.small} style={{ display: "block" }}>Demo: payout simulated, no real naira moved</span>}</span>
+                  <span>{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo || payout?.demo })}{(payment.payoutsDemo || payout?.demo) && <span className={s.small} style={{ display: "block" }}>Demo: payout simulated, no real naira moved</span>}</span>
                 </li>
               </ol>
             )}
@@ -215,20 +218,24 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   const linkLeft = countdown(payment.expiresAt, now);
   const quoteLeft = pending ? countdown(pending.quoteExpiresAt, now) : null;
   const failedVerify = view === "failed" && failCode === "VERIFY_MISMATCH";
+  const copy = describePayment({ settlesToBank: payment.settlesToBank, demo: payment.payoutsDemo, fiat, usdc });
   const symbol = selected ? (sanitizeTokenString(selected.symbol, 10) || "?") : "";
   const estimate = selected?.estimateAtomic ? formatUnits(BigInt(selected.estimateAtomic), selected.decimals, 6) : null;
   const isUsdc = symbol === "USDC";
 
   return (
     <AppShell cluster={cluster}>
+      {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
       <div className={`${s.card} ${s.cardFlush}`}>
         {/* Amount hero */}
         <div className={s.hero}>
           <span className={s.merchant}><span className={s.merchantAvatar} aria-hidden>{initials}</span>{merchantName}</span>
           <div className={s.amount}>{fiat}</div>
-          <div className={s.amountSub}>Merchant gets {usdc} USDC</div>
+          <div className={s.amountSub}>{copy.youPay}</div>
+          <div className={s.amountSub} style={{ fontSize: 13 }}>{copy.shopGets}</div>
+          <details className={s.usdcHelp}><summary>What is USDC?</summary>A digital dollar. We swap your token to it for you, inside the same payment.</details>
           <div className={s.rateLine}>
-            1 USDC = {rate} ·{" "}
+            Live rate: 1 USDC = {rate} ·{" "}
             <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>
           </div>
         </div>
@@ -319,7 +326,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                   <span className={s.lineLabel}>You pay</span>
                   <span className={s.lineValue}>{isUsdc ? `${usdc} USDC` : estimate ? `≈ ${estimate} ${symbol}` : "Shown in your wallet"}</span>
                 </div>
-                <div className={s.line}><span className={s.lineLabel}>{merchantName} gets</span><span className={s.lineValue}>{usdc} USDC</span></div>
+                <div className={s.line}><span className={s.lineLabel}>The shop receives</span><span className={s.lineValue}>{copy.shopRow}</span></div>
                 <div className={s.line}><span className={s.lineLabel}>Network fee</span><span className={s.lineValue}>A tiny amount of SOL</span></div>
                 {!isUsdc && <div className={s.line}><span className={s.lineLabel}>Extra USDC</span><span className={s.lineValue}>Stays in your wallet</span></div>}
                 <div className={s.line}>
@@ -350,7 +357,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Found on Solana</li>
                 <li className={`${s.tlItem} ${s.tlActive}`}><span className={s.tlDot} />Checking the merchant got {usdc} USDC</li>
-                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />Naira sent to the merchant&apos;s bank</li>}
+                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo })}</li>}
               </ol>
             </div>
           )}

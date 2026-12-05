@@ -220,3 +220,7 @@
   body { background: #fff; }
   .card { box-shadow: none; }
 }
+
+.usdcHelp { margin-top: 8px; font-size: 13px; color: #3b2f2a; }
+.usdcHelp summary { cursor: pointer; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; list-style: none; min-height: 28px; }
+.usdcHelp summary::-webkit-details-marker { display: none; }

@@ -5,8 +5,10 @@ import { refreshPayout } from "@/lib/payouts/service";
 import type { Merchant } from "@/lib/merchants/types";
 import { Attribution } from "@/components/Attribution";
 import { AppShell } from "@/components/AppShell";
-import { formatUsdc, formatTokenAmount } from "@/lib/money/format";
+import { formatUsdc, formatTokenAmount, sanitizeTokenString } from "@/lib/money/format";
 import s from "@/components/ui.module.css";
+import { DemoBadge } from "@/components/merchant/MerchantFrame";
+import { formatFull, formatReference } from "@/lib/ui/format";
 import { ReceiptActions } from "./ReceiptActions";
 
 export default async function ReceiptPage({ params }: { params: Promise<{ paymentId: string }> }) {
@@ -32,17 +34,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const solscanUrl = payment.paidSignature
     ? `https://solscan.io/tx/${payment.paidSignature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}`
     : null;
-  const paidAt = new Date(payment.paidAt ?? attempt?.updatedAt ?? payment.createdAt).toLocaleString("en-NG", {
-    dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos",
-  });
+  const paidAt = formatFull(payment.paidAt ?? attempt?.updatedAt ?? payment.createdAt);
+  const sym = attempt ? sanitizeTokenString(attempt.inputSymbol ?? "", 10) : "";
   const paidWith = attempt
     ? attempt.path === "direct-usdc"
       ? `${formatUsdc(BigInt(attempt.inAmountAtomic))} USDC`
-      : `${formatTokenAmount(BigInt(attempt.inAmountAtomic), attempt.inputDecimals, 6)} ${attempt.path === "swap" && attempt.inputMint === "So11111111111111111111111111111111111111112" ? "SOL" : "tokens"}`
+      : `${formatTokenAmount(BigInt(attempt.inAmountAtomic), attempt.inputDecimals, 6)} ${sym || (attempt.inputMint === "So11111111111111111111111111111111111111112" ? "SOL" : "tokens")}`
     : null;
 
   return (
     <AppShell cluster={cluster}>
+      {payout?.mode === "mock" && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
       <div className={`${s.card} ${s.cardFlush}`}>
         <div className={s.success}>
           <div className={s.check} aria-hidden>
@@ -63,13 +65,13 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
               <div className={s.line}>
                 <span className={s.lineLabel}>Naira to merchant&apos;s bank</span>
                 <span className={s.lineValue}>
-                  {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Delayed" : "On its way"} · {payout.bankName} ••{payout.accountLast4}
+                  {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Being sorted out. You don't need to do anything." : "On its way"} · {payout.bankName}
                   {payout.mode === "mock" && <span className={s.small} style={{ display: "block", fontWeight: 500 }}>Demo: simulated, no real naira moved</span>}
                 </span>
               </div>
             )}
-            <div className={s.line}><span className={s.lineLabel}>Date</span><span className={s.lineValue}>{paidAt} WAT</span></div>
-            <div className={s.line}><span className={s.lineLabel}>Reference</span><span className={`${s.lineValue} ${s.mono}`}>{payment.id.slice(0, 10)}</span></div>
+            <div className={s.line}><span className={s.lineLabel}>Date</span><span className={s.lineValue}>{paidAt}</span></div>
+            <div className={s.line}><span className={s.lineLabel}>Reference</span><span className={`${s.lineValue} ${s.mono}`}>{formatReference(payment.id)}</span></div>
             {payment.paidSignature && (
               <div className={s.line}>
                 <span className={s.lineLabel}>Transaction</span>
@@ -79,7 +81,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
           </div>
           <div className={s.help}>
             <span className={s.helpIcon} aria-hidden>?</span>
-            <span><b>Trouble with your payment?</b>Contact {merchantName} and quote reference {payment.id.slice(0, 10)}.</span>
+            <span><b>Trouble with your payment?</b>Contact {merchantName} and quote reference {formatReference(payment.id)}.</span>
           </div>
           <div className={`${s.btnRow} ${s.noPrint}`}>
             {solscanUrl && <a href={solscanUrl} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnGhost}`}>View on Solscan ↗</a>}

@@ -1,9 +1,11 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import m from "@/components/merchant/merchant.module.css";
 import { MerchantFrame } from "@/components/merchant/MerchantFrame";
 import { Keypad } from "@/components/merchant/Keypad";
+import { createPaymentRequest } from "@/lib/ui/createPayment";
 import { errorCopy } from "@/lib/payments/errorCopy";
 import { applyKey, formatTyped, overLimit, toAmount, type Key } from "@/lib/ui/keypad";
 
@@ -13,6 +15,7 @@ export default function NewPaymentPage() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsBank, setNeedsBank] = useState(false);
   const amount = toAmount(value);
 
   // Physical keyboard works too (outside the note field).
@@ -26,20 +29,20 @@ export default function NewPaymentPage() {
     return () => window.removeEventListener("keydown", h);
   }, []);
 
+  const keyRef = useRef<{ sig: string; key: string } | null>(null);
+
   async function create() {
-    if (!amount) return;
+    if (!amount || busy) return;
     setBusy(true); setError(null);
-    try {
-      const res = await fetch("/api/payments", {
-        method: "POST",
-        headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-        body: JSON.stringify({ fiatAmount: amount, fiatCurrency: "ngn", note: note.trim() || undefined }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { payment?: { id: string }; error?: { code: string } };
-      if (res.status === 401) { router.replace("/merchant/signup"); return; }
-      if (!res.ok || !data.payment) { setError(errorCopy(data.error?.code)); return; }
-      router.push(`/merchant/payments/${data.payment.id}`);
-    } catch { setError("We couldn't reach the server. Check your connection and try again."); setBusy(false); }
+    // Same amount + note keeps the same idempotency key, so a retry can never create two payments.
+    const sig = `${amount}|${note.trim()}`;
+    if (keyRef.current?.sig !== sig) keyRef.current = { sig, key: crypto.randomUUID() };
+    const r = await createPaymentRequest({ amount, note: note.trim(), idempotencyKey: keyRef.current.key });
+    if (r.ok) { router.push(`/merchant/payments/${r.id}`); return; } // stay busy until the page changes
+    setBusy(false);
+    if (r.unauthorized) { router.replace("/merchant/signup"); return; }
+    setError(r.code === "NETWORK" ? "We couldn't reach the server. Check your connection and try again." : errorCopy(r.code));
+    setNeedsBank(r.code === "BANK_REQUIRED");
   }
 
   return (
@@ -53,8 +56,9 @@ export default function NewPaymentPage() {
         <input id="note" className={m.input} placeholder="e.g. iPhone 12" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <Keypad value={value} onChange={setValue} />
-      {error && <p className={m.err} role="alert">{error}</p>}
+      {error && <p className={m.err} role="alert">{error}{needsBank && <> <Link href="/merchant/onboarding/bank" className={m.link}>Add your bank</Link></>}</p>}
       <button type="button" className={m.btnBlack} disabled={!amount || busy} onClick={create}>{busy ? "Creating…" : "Create payment"}</button>
+      {!amount && <p className={m.small} style={{ textAlign: "center" }} aria-live="polite">{overLimit(value) ? "That is over the ₦300,000 limit." : "Enter an amount to continue."}</p>}
     </MerchantFrame>
   );
 }

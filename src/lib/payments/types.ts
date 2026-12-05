@@ -104,6 +104,8 @@ export type PublicPayment = {
   paidAt?: number;
   /** true when the merchant is paid out in naira to a bank account */
   settlesToBank?: boolean;
+  /** true while naira payouts are simulated (PAYOUTS_MODE=mock) */
+  payoutsDemo?: boolean;
   /** Present when the merchant is paid out in naira. `demo: true` means the payout is simulated. */
   payout?: PublicPayout;
 };

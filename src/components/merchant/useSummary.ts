@@ -6,7 +6,7 @@ import type { PaymentRowData } from "@/lib/merchants/summary";
 
 export type Summary = {
   merchant: PublicMerchant; demo: boolean; demoPayouts: boolean;
-  payments: PaymentRowData[]; receivedToday: number; countToday: number;
+  payments: PaymentRowData[]; receivedToday: number; countToday: number; inTransit: number; needsAttention: number;
 };
 
 /** Loads the signed-in merchant + payments and refreshes every few seconds. Sends signed-out users to sign up. */

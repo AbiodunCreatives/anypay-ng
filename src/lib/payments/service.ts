@@ -117,12 +117,12 @@ export async function createPayment(opts: {
 
 // ── Get Public Payment View ───────────────────────────────────────────────────
 
-export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME): PublicPayment {
+export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME, payoutsDemo = false): PublicPayment {
   return {
     id: payment.id,
     merchantName,
     ...(payment.note ? { note: payment.note } : {}),
-    ...(payment.merchantId ? { settlesToBank: true } : {}),
+    ...(payment.merchantId ? { settlesToBank: true, payoutsDemo } : {}),
     ...(payment.paidAt ? { paidAt: payment.paidAt } : {}),
     ...(payment.payout ? { payout: toPublicPayout(payment.payout) } : {}),
     fiatCurrency: payment.fiatCurrency,

@@ -224,3 +224,5 @@ a.row:hover { background: var(--surface2); }
   .onlyPrint { display: block; }
   .frame { padding: 0; max-width: none; }
 }
+
+.goodsBanner { display: inline-block; margin-top: 10px; background: var(--accent); color: var(--ink); font-weight: 700; font-size: 15px; border-radius: 999px; padding: 8px 16px; }

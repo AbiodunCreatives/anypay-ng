@@ -21,11 +21,15 @@ export function summarize(payments: Payment[], now: number) {
       status: merchantStatus(p), ...(p.payout ? { payout: toPublicPayout(p.payout) } : {}),
     }));
   const today = dayKey(now);
-  let receivedToday = 0, countToday = 0;
+  let receivedToday = 0, countToday = 0, inTransit = 0, needsAttention = 0;
   for (const p of payments) {
+    if (p.status === "confirmed" && p.fiatCurrency === "ngn") {
+      if (p.payout?.status === "ERROR") needsAttention += 1;
+      else if (p.payout?.status !== "COMPLETED") inTransit += Number(p.fiatAmount);
+    }
     if (p.status === "confirmed" && p.fiatCurrency === "ngn" && dayKey(p.paidAt ?? p.createdAt) === today) {
       receivedToday += Number(p.fiatAmount); countToday += 1;
     }
   }
-  return { payments: rows, receivedToday, countToday };
+  return { payments: rows, receivedToday, countToday, inTransit, needsAttention };
 }
