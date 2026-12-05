@@ -235,7 +235,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 ))}
               </div>
               <form className={s.copyRow} style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); addMint(); }}>
-                <input className={`${s.input} ${s.mono}`} placeholder="Another token? Paste its mint address" value={mintInput}
+                <input className={`${s.input} ${s.mono}`} placeholder="Other token: paste mint" value={mintInput}
                   onChange={(e) => setMintInput(e.target.value)} aria-label="Token mint address" maxLength={44} />
                 <button type="submit" className={`${s.btn} ${s.btnGhost} ${s.btnAuto}`}>Check</button>
               </form>

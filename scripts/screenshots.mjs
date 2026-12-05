@@ -1,4 +1,4 @@
-// Headless screenshots of the main screens with demo data (no wallet, no API keys).
+// Headless screenshots of the main screens with demo data (no wallet, no API keys). Every image is a demo render.
 // Usage: start the app (`pnpm build && pnpm start -p 3123`) with seeded .data/ payments, then
 //   SHOT_BASE=http://localhost:3123 SHOT_OUT=docs/screenshots SHOT_PREFIX=after node scripts/screenshots.mjs
 // CHROME_PATH overrides the browser binary (defaults to Playwright's bundled Chromium).
@@ -47,7 +47,28 @@ mockCreate.after = async (page) => {
   await page.waitForTimeout(800);
 };
 await shot("merchant-link-ready", "/merchant/new", "mobile", mockCreate);
-await shot("checkout", `/pay/${openId}`, "mobile");
+// Scan-to-pay checkout. Token verdicts and the "wallet scanned" status are mocked demo data (no API keys here).
+const USDC_DEVNET = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+const SOL = "So11111111111111111111111111111111111111112";
+const demoTokens = [
+  { mint: USDC_DEVNET, symbol: "USDC", name: "USD Coin", logoUrl: null, decimals: 6, priceUsd: "1", estimateAtomic: "10380000", verdict: "go", stops: [], cautions: [], reasons: [] },
+  { mint: SOL, symbol: "SOL", name: "Solana", logoUrl: null, decimals: 9, priceUsd: "150", estimateAtomic: "69548400", verdict: "go", stops: [], cautions: [], reasons: [] },
+  { mint: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", symbol: "THINCOIN", name: "Thin Coin", logoUrl: null, decimals: 6, priceUsd: "0.5", estimateAtomic: null, verdict: "stop", stops: ["THIN_LIQUIDITY"], cautions: [], reasons: ["THIN_LIQUIDITY"] },
+];
+const mockTokens = (status) => async (page) => {
+  await page.route("**/api/payments/*/tokens*", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tokens: demoTokens }) }));
+  await page.route("**/api/payments/*/status", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(status) }));
+};
+const created = { status: "created" };
+const choose = mockTokens(created);
+choose.after = async (page) => { await page.getByRole("button", { name: /change token/i }).click(); await page.waitForTimeout(300); };
+await shot("checkout-choose", `/pay/${openId}`, "mobile", choose);
+await shot("checkout-scan", `/pay/${openId}`, "desktop", mockTokens(created));
+const mobileUa = async (page) => { await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile" })); await mockTokens(created)(page); };
+await shot("checkout-scan-mobile", `/pay/${openId}`, "mobile", mobileUa);
+await shot("checkout-approve", `/pay/${openId}`, "mobile", mockTokens({ status: "awaiting_signature",
+  pending: { attemptId: "demo", inputMint: USDC_DEVNET, symbol: "USDC", decimals: 6, payAmountAtomic: "10380000", quoteExpiresAt: Date.now() + 24_000 } }));
+await shot("checkout-confirming", `/pay/${openId}`, "mobile", mockTokens({ status: "submitted", signature: "demo" }));
 await shot("checkout-confirmed", `/pay/${paidId}`, "mobile");
 await shot("receipt", `/pay/${paidId}/receipt`, "mobile");
 await browser.close();
