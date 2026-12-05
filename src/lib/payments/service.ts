@@ -43,6 +43,7 @@ export async function createPayment(opts: {
   /** set when a signed-in merchant creates the link */
   merchantId?: string;
   note?: string;
+  merchantName?: string;
 }): Promise<Payment> {
   const store = await getStore();
 
@@ -96,7 +97,7 @@ export async function createPayment(opts: {
   }
 
   const now = Date.now();
-  const payment: Payment = {
+  let payment: Payment = {
     id: nanoid(22),
     merchantWallet: env.MERCHANT_WALLET,
     fiatCurrency: fiat,
@@ -117,8 +118,14 @@ export async function createPayment(opts: {
     attempts: [],
     ...(opts.merchantId ? { merchantId: opts.merchantId } : {}),
     ...(opts.note ? { note: opts.note } : {}),
+    ...(opts.merchantName ? { demoMerchantName: opts.merchantName } : {}),
   };
 
+  if ((await import("@/lib/demo/token")).isHostedDemo()) {
+    const { signPayment, inflatePayment, compactPayment } = await import("@/lib/demo/token");
+    const id = signPayment(payment, payment.demoMerchantName);
+    payment = inflatePayment(id, compactPayment(payment, payment.demoMerchantName));
+  }
   await store.setPayment(payment);
   return payment;
 }

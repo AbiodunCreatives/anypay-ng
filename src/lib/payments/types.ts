@@ -27,6 +27,8 @@ export type Payment = {
   /** Set when the payment was created by a signed-in merchant (absent for the single-merchant admin flow). */
   merchantId?: string;
   note?: string;
+  /** Hosted demo only: shop name carried in the signed payment token. */
+  demoMerchantName?: string;
   /** unix ms when the payment was verified on-chain */
   paidAt?: number;
   /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */

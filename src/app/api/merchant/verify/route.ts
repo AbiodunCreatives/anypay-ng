@@ -7,9 +7,9 @@ import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 export async function POST(req: Request) {
   if (hasForeignOrigin(req)) return errorResponse("FOREIGN_ORIGIN", undefined, 403);
   if (!checkRateLimit(`verify:${getClientIp(req)}`, 20).ok) return errorResponse("RATE_LIMITED", undefined, 429);
-  const body = (await req.json().catch(() => null)) as { contact?: string; code?: string } | null;
+  const body = (await req.json().catch(() => null)) as { contact?: string; code?: string; businessName?: string } | null;
   try {
-    const { merchant, token } = await verifySignup({ contact: String(body?.contact ?? ""), code: String(body?.code ?? "") });
+    const { merchant, token } = await verifySignup({ contact: String(body?.contact ?? ""), code: String(body?.code ?? ""), businessName: body?.businessName });
     return new Response(JSON.stringify({ merchant: toPublicMerchant(merchant) }), {
       headers: { "content-type": "application/json", "set-cookie": sessionCookie(token) },
     });

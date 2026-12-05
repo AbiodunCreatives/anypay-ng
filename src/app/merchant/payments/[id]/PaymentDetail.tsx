@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import m from "@/components/merchant/merchant.module.css";
 import { MerchantFrame } from "@/components/merchant/MerchantFrame";
 import { QrCard } from "@/components/merchant/QrCard";
@@ -22,7 +23,19 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   const [payout, setPayout] = useState<PublicPayout | undefined>(payment.payout);
   const [signature, setSignature] = useState(payment.paidSignature);
   const [paidAt, setPaidAt] = useState(payment.paidAt);
+  const router = useRouter();
+  const [simBusy, setSimBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  async function simulate() {
+    if (simBusy) return;
+    setSimBusy(true);
+    try {
+      const r = await fetch(`/api/payments/${payment.id}/simulate`, { method: "POST" });
+      const d = await r.json().catch(() => ({})) as { id?: string };
+      if (r.ok && d.id) router.replace(`/merchant/payments/${d.id}`);
+    } finally { setSimBusy(false); }
+  }
 
   const view = merchantStatus({ status, payout });
   const done = view === "naira_sent" || view === "failed" || view === "expired";
@@ -82,6 +95,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
             <a className={m.btnBlack} href={wa} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={20} />WhatsApp</a>
             <button type="button" className={m.btnWhite} onClick={copy}><Icon name={copied ? "check" : "copy"} size={20} />{copied ? "Copied" : "Copy link"}</button>
           </div>
+          {demo && <button type="button" className={m.btnWhite} style={{ marginTop: 8 }} onClick={simulate} disabled={simBusy}>{simBusy ? "Simulating…" : "Simulate payment (Demo)"}</button>}
         </>
       )}
 

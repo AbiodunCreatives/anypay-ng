@@ -37,4 +37,4 @@ export function errorResponse(code: string, detail?: string, status = 400): Resp
 }
 
 /** Payment ID format: nanoid(22) = URL-safe base64 chars only */
-export const PAYMENT_ID_RE = /^[A-Za-z0-9_-]{22}$/;
+export const PAYMENT_ID_RE = /^(?:[A-Za-z0-9_-]{22}|d\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22})$/;

@@ -6,6 +6,7 @@ let _store: PaymentStore | null = null;
 export async function getStore(): Promise<PaymentStore> {
   if (_store) return _store;
 
+
   const mode = process.env.PAYMENTS_STORE ?? "file";
 
   if (mode === "redis") {
@@ -19,6 +20,11 @@ export async function getStore(): Promise<PaymentStore> {
     _store = new FileStore();
   }
 
+  const { isHostedDemo } = await import("@/lib/demo/token");
+  if (isHostedDemo()) {
+    const { wrapDemoStore } = await import("@/lib/demo/store");
+    _store = wrapDemoStore(_store);
+  }
   return _store;
 }
 

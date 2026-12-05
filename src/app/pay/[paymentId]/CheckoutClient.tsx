@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { TokenListItem, PendingQuote } from "@/lib/payments/service";
@@ -49,6 +50,8 @@ function useNow(active: boolean) {
 export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   const [tokens, setTokens]         = useState<TokenListItem[] | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
+  const router = useRouter();
   const [reloadKey, setReloadKey]   = useState(0);
   const [extraMint, setExtraMint]   = useState<string | null>(null);
   const [mintInput, setMintInput]   = useState("");
@@ -92,6 +95,19 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
       .catch(() => { if (!cancelled) { setTokens([]); setTokenError("We couldn't load tokens. Check your connection and try again."); } });
     return () => { cancelled = true; };
   }, [payment.id, reloadKey, extraMint]);
+
+  
+  const canSimulate = payment.payoutsDemo || payment.rate.source === "demo:fixed-rate";
+  async function simulate() {
+    if (simBusy) return;
+    setSimBusy(true);
+    try {
+      const r = await fetch(`/api/payments/${payment.id}/simulate`, { method: "POST" });
+      const d = await r.json().catch(() => ({})) as { id?: string; error?: { code: string } };
+      if (!r.ok || !d.id) { setTokenError(errorCopy(d.error?.code)); setSimBusy(false); return; }
+      router.replace(`/pay/${d.id}`);
+    } catch { setTokenError("We couldn't simulate the payment. Try again."); setSimBusy(false); }
+  }
 
   const selected = useMemo(() => tokens?.find((t) => t.mint === selectedMint) ?? null, [tokens, selectedMint]);
   const view = checkoutView({
@@ -273,6 +289,13 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                   onChange={(e) => setMintInput(e.target.value)} aria-label="Token mint address" maxLength={44} />
                 <button type="submit" className={`${s.btn} ${s.btnGhost} ${s.btnAuto}`}>Check</button>
               </form>
+              {canSimulate && (
+                <p style={{ marginTop: 16 }}>
+                  <button type="button" className={`${s.btn} ${s.btnGhost}`} onClick={simulate} disabled={simBusy}>
+                    {simBusy ? "Simulating…" : "Simulate payment (Demo)"}
+                  </button>
+                </p>
+              )}
               <Attribution />
             </div>
           )}

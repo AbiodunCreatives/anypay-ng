@@ -44,7 +44,7 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
     if (value.trim().length < 6) return setError("Enter the 6-digit code.");
     setBusy(true); setError(null);
     try {
-      const r = await post<{ merchant?: PublicMerchant }>("/api/merchant/verify", { contact, code: value });
+      const r = await post<{ merchant?: PublicMerchant }>("/api/merchant/verify", { contact, code: value, businessName: name });
       if (!r.ok || !r.data.merchant) return setError(errorCopy(r.data.error?.code));
       router.replace(r.data.merchant.bank ? "/merchant" : "/merchant/onboarding/bank");
     } catch { setError("We couldn't reach the server. Check your connection and try again."); }
@@ -83,7 +83,7 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
               style={{ letterSpacing: "0.5em", fontSize: 24, fontWeight: 700, textAlign: "center" }}
               value={code} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === 6) void verify(undefined, v); }} autoFocus />
           </div>
-          {demoCode && <div className={m.note} style={{ background: "#fff4d6", color: "#7a4a00" }}><Icon name="info" size={18} style={{ flexShrink: 0 }} /><span><b>Demo mode.</b> No real code is sent. Use <b>{demoCode}</b>.</span></div>}
+          {demoCode && <div className={m.note} style={{ background: "#fff4d6", color: "#7a4a00" }}><Icon name="info" size={18} style={{ flexShrink: 0 }} /><span><b>Demo:</b> use code <b>{demoCode}</b>. No real code is sent.</span></div>}
           {error && <p id="auth-err" className={m.err} role="alert">{error}</p>}
           <button className={m.btnBlack} type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Continue"}</button>
           <button type="button" className={m.textBtn} onClick={() => { setStep("details"); setCode(""); setError(null); }}>Use a different email or number</button>

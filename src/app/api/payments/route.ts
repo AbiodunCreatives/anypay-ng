@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const { note, ...rest } = parsed.data;
     const payment = await createPayment({
       ...rest, idempotencyKey,
-      ...(merchant ? { merchantId: merchant.id, fiatCurrency: "ngn", ...(note ? { note } : {}) } : {}),
+      ...(merchant ? { merchantId: merchant.id, merchantName: merchant.businessName, fiatCurrency: "ngn", ...(note ? { note } : {}) } : {}),
     });
     if (merchant) await indexPayment(merchant.id, payment.id);
     return Response.json(

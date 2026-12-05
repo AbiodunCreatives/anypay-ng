@@ -14,7 +14,7 @@ export default async function PayPage({ params }: { params: Promise<{ paymentId:
   if (!payment) notFound();
 
   const merchant = payment.merchantId ? await store.getKV<Merchant>(`merchant:${payment.merchantId}`) : null;
-  const merchantName = merchant?.businessName ?? env.MERCHANT_NAME;
+  const merchantName = merchant?.businessName ?? payment.demoMerchantName ?? env.MERCHANT_NAME;
   const settled = await refreshPayout(payment);
 
   return (

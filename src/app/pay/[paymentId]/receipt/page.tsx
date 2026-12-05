@@ -19,7 +19,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   if (!stored || stored.status !== "confirmed") notFound();
   const payment = await refreshPayout(stored);
   const merchant = payment.merchantId ? await store.getKV<Merchant>(`merchant:${payment.merchantId}`) : null;
-  const merchantName = merchant?.businessName ?? env.MERCHANT_NAME;
+  const merchantName = merchant?.businessName ?? payment.demoMerchantName ?? stored.demoMerchantName ?? env.MERCHANT_NAME;
   const payout = payment.payout;
 
   const attempt = payment.paidAttemptId ? await store.getAttempt(payment.paidAttemptId) : null;

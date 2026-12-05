@@ -23,6 +23,9 @@ const serverSchema = z.object({
   DRYRUN_SHOPPER: z.string().optional(),
   /** "1" = hosted UI demo: fixed naira rate, no CoinGecko/Jupiter/RPC calls. Never for real money. */
   DEMO_PRICING: z.enum(["0", "1"]).default("0"),
+  /** "1" = hosted demo: code 123456 works for any email, state lives in signed cookies/URL tokens. */
+  DEMO_AUTH: z.enum(["0", "1"]).default("0"),
+  DEMO_HMAC_SECRET: z.string().min(16).optional(),
   OWNER_EMAIL: z.string().email().optional(),
 });
 
