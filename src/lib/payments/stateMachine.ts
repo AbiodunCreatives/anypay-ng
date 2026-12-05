@@ -22,13 +22,11 @@ export const PAYMENT_EVENTS = [
   "QUOTE_FAIL",
   "LIQ_PASS",
   "LIQ_STOP",
-  "SIGNED_SUBMIT",
+  "REFERENCE_FOUND", // the shopper's wallet submitted the tx itself; the server found it by its reference key
   "QUOTE_EXPIRED",
-  "USER_REJECTED",
-  "WALLET_DISCONNECTED",
+  "QUOTE_REPLACED", // a new scan (other token, other wallet) replaced an unsigned quote
   "CONFIRMED_VERIFIED",
   "TX_ERROR",
-  "BLOCKHASH_EXPIRED_NOT_LANDED",
   "TTL_PASSED",
 ] as const;
 
@@ -53,6 +51,7 @@ const TTL_EXPIRABLE: ReadonlySet<PaymentStatus> = new Set([
 const TABLE: Partial<Record<PaymentStatus, Partial<Record<PaymentEvent, PaymentStatus>>>> = {
   created: {
     START_ATTEMPT: "quoting",
+    REFERENCE_FOUND: "submitted", // a replaced quote's tx was signed and landed anyway
     TTL_PASSED: "expired",
   },
   quoting: {
@@ -66,20 +65,19 @@ const TABLE: Partial<Record<PaymentStatus, Partial<Record<PaymentEvent, PaymentS
     TTL_PASSED: "expired",
   },
   awaiting_signature: {
-    SIGNED_SUBMIT: "submitted",
+    REFERENCE_FOUND: "submitted",
     QUOTE_EXPIRED: "created",
-    USER_REJECTED: "created",
-    WALLET_DISCONNECTED: "created",
+    QUOTE_REPLACED: "created",
     TTL_PASSED: "expired",
   },
   submitted: {
     CONFIRMED_VERIFIED: "confirmed",
     TX_ERROR: "failed",
-    BLOCKHASH_EXPIRED_NOT_LANDED: "failed",
     // TTL_PASSED is intentionally NOT here — submitted must resolve first
   },
   failed: {
     START_ATTEMPT: "quoting", // retry allowed
+    REFERENCE_FOUND: "submitted", // an older quote's tx landed after a failure
     TTL_PASSED: "expired",
   },
   confirmed: {}, // terminal

@@ -43,6 +43,9 @@ export type Attempt = {
   wallet: string;
   inputMint: string;
   inputDecimals: number;
+  inputSymbol?: string;
+  /** USDC target this attempt was built for (the payment target can move when the rate lock refreshes). */
+  usdcTargetAtomic?: string;
   path: "swap" | "direct-usdc";
   inAmountAtomic: string;
   quoteOutAtomic: string;
@@ -60,7 +63,6 @@ export type Attempt = {
   quoteExpiresAt: number; // unix ms
   status: AttemptStatus;
   signature?: string;
-  signedTxBase64?: string;
   error?: { code: string; detail?: string };
   createdAt: number; // unix ms
   updatedAt: number; // unix ms

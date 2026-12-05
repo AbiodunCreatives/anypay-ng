@@ -44,7 +44,8 @@ describe("verdictDisplay (token list copy)", () => {
 
 describe("errorCopy", () => {
   it("maps known codes", () => {
-    expect(errorCopy("WALLET_MODIFIED_TX")).toMatch(/stopped it for your safety/);
+    expect(errorCopy("UNSAFE_TX")).toMatch(/didn.t pass our safety checks/);
+    expect(errorCopy("QUOTE_EXPIRED")).toMatch(/Scan again/);
     expect(errorCopy("VERIFY_MISMATCH")).toMatch(/Please don't pay again/);
     expect(errorCopy("AMOUNT_WEIRD")).toBe("Enter a valid amount.");
   });

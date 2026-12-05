@@ -36,16 +36,23 @@ export const rpcState = {
   sigStatus: null as null | { err: unknown; confirmationStatus: string },
   blockHeight: 1_000n,
   tx: null as unknown,
+  /** Signatures by reference address, newest first (what getSignaturesForAddress returns). */
+  refSigs: {} as Record<string, { signature: string; err: unknown; confirmationStatus: string }[]>,
+  /** Transactions by signature for getTransaction; falls back to `tx`. */
+  txBySig: {} as Record<string, unknown>,
+  mintDecimals: 6 as number | null,
 };
 
 export const sendSpy = vi.fn(async () => "sentSig");
 export const simSpy = vi.fn();
+export const sigsSpy = vi.fn();
 
 export function resetRpc() {
   Object.assign(rpcState, {
     solLamports: 2_000_000_000n, tokens: [], merchantAtaExists: true, merchantBalance: 5_000_000n,
-    simDelta: 0n, simErr: null, sigStatus: null, blockHeight: 1_000n, tx: null,
+    simDelta: 0n, simErr: null, sigStatus: null, blockHeight: 1_000n, tx: null, refSigs: {}, txBySig: {}, mintDecimals: 6,
   });
+  sigsSpy.mockClear();
   sendSpy.mockClear();
   simSpy.mockClear();
 }
@@ -82,7 +89,12 @@ export const fakeRpc = {
   sendTransaction: (...a: unknown[]) => ({ send: async () => sendSpy(...(a as [])) }),
   getSignatureStatuses: r(() => ({ value: [rpcState.sigStatus] })),
   getBlockHeight: r(() => rpcState.blockHeight),
-  getTransaction: r(() => rpcState.tx),
+  getTransaction: r((sig: string) => rpcState.txBySig[sig] ?? rpcState.tx),
+  getSignaturesForAddress: r((addr: string) => { sigsSpy(addr); return rpcState.refSigs[addr] ?? []; }),
+  getTokenSupply: r(() => {
+    if (rpcState.mintDecimals === null) throw new Error("not a mint");
+    return { value: { decimals: rpcState.mintDecimals, amount: "1", uiAmountString: "1" } };
+  }),
   getLatestBlockhash: r(() => ({ value: { blockhash: "11111111111111111111111111111111", lastValidBlockHeight: 350_000_000n } })),
   getAddressLookupTable: r(() => ({ value: null })),
 };
