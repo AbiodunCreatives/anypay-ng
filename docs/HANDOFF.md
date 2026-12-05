@@ -8,12 +8,29 @@
 | Area | State |
 |---|---|
 | Core flow (create link, token list, scan to pay, status, receipt) | Built. **No wallet connection**: Solana Pay transaction request (`/api/solana-pay/[paymentId]`), payment found by reference. Never exercised with real keys, a real wallet scan or a real mainnet payment |
-| UI | Redesigned (light consumer-fintech theme, `AppShell`, CSS modules). `copy.ts` verdicts and `errorCopy.ts` wired into checkout |
-| Unit + integration tests | 208 passing, no keys or network. 100% coverage on pure modules (incl. `checkout/flow.ts`, `solanaPay/messages.ts`) |
+| UI | Rebuilt in stage 6 (see below): merchant-led, mobile-first, demo payouts. `copy.ts` verdicts and `errorCopy.ts` wired into checkout |
+| Unit + integration tests | 237 passing, no keys or network. 100% coverage on pure modules (incl. `checkout/flow.ts`, `solanaPay/messages.ts`) |
 | `inspectTx` | Hardened in the audit (System/Token/ATA/CU-price rules). Run `pnpm dryrun` live to confirm it accepts a real Jupiter response |
 | Audit | `docs/audit.md`. No Critical/High open |
 | Docs | README, `docs/submission.md` (draft form answers), `docs/demo-script.md` (3-minute script) |
 | Not done | Playwright E2E, localnet tests, real-scan screenshots, deploy, demo video, `pnpm preflight` (needs e2e/localnet/dryrun) |
+
+## Stage 6: merchant-led UI + demo payouts (5 Dec)
+
+New design system (light grey canvas, white 24px cards, near-black pill CTAs, lime `#c6f36b` as the single accent, one peach gradient hero card, floating pill nav). Old purple/teal system is gone everywhere. Tokens are in `src/app/globals.css`; buyer pages still use `src/components/ui.module.css` (restyled, same class names); merchant pages use `src/components/merchant/merchant.module.css`.
+
+- **Merchants:** `src/lib/merchants/*` (signup code via a `CodeSender` interface, mock = code `123456`; cookie sessions `anypay_session` in the store KV; merchant record; per-merchant payment index). The store interface gained `getKV/setKV/delKV` (memory, file, redis). Payments now carry optional `merchantId`, `note`, `paidAt`, `payout`.
+- **Payouts:** `src/lib/payouts/*`. `PayoutsProvider` mirrors PAJ v2 (`getBanks`, `resolveAccount`, `createOfframpOrder`, `getOrderStatus`, `parseWebhook`). `MockPayouts` is the default (`PAYOUTS_MODE=mock`): `…0000` account = not found, `…9999` = lookup down, payout goes INIT, PROCESSING (1s), COMPLETED (8s) after the payment is first seen confirmed. `PajPayouts` is a stub that throws `PAJ_NOT_WIRED`. UI labels mock mode as Demo.
+- **API:** `/api/merchant/{signup,verify,logout,banks,resolve,bank,summary}`, `/api/payments/[id]/payout` (public, bank name + last 4 only). `POST /api/payments` takes a merchant session cookie (needs a saved bank, NGN, optional note) or the old admin bearer token. On-chain path is unchanged: USDC goes to `MERCHANT_WALLET`.
+- **Not wired / known gaps:** nothing sends USDC to PAJ; no PAJ webhook route; the account number is stored in plain KV (encrypt or tokenise before real use); sign-in code is a mock; the per-merchant payment index is a read-modify-write list (fine for a demo); `refreshPayout` can race on first read (idempotent in mock mode, must be done at quote time for real PAJ).
+- **Screenshots:** `tsx --conditions=react-server scripts/seed-demo.ts` (fake merchant + payments + fake session token), start the app, then `SHOT_BASE=... CHROME_PATH=/usr/bin/google-chrome node scripts/screenshots-merchant.mjs`. Demo-only; never run the seed against a real deployment.
+
+### Wiring real PAJ (next)
+
+1. `PajPayouts`: `x-api-key` header against `https://api.paj.cash/pub/v2`: banks list, account resolve, `POST /offramp {bankCode, accountNumber, currency:"NGN", fiatAmount, mint: USDC, chain:"SOLANA", webhookURL, referenceId, businessUSDCFee?}`.
+2. At quote time create the order, then make the swap's destination PAJ's `address` (and allow that address in `inspectTx`/`verifyPayment`) instead of `MERCHANT_WALLET`. Keep a USDC-to-merchant-wallet fallback setting.
+3. Add a signed webhook route that calls `parseWebhook` and updates `payment.payout.status` (INIT, PROCESSING, COMPLETED, ERROR). Handle two buyers paying at once (PAJ reuses deposit addresses) or use the permanent per-account address (`POST /bank-account`).
+4. KYC stays off for the hackathon; before launch decide with PAJ (BVN/NIN, business-name accounts).
 
 ## Things the next agent must know
 
@@ -56,7 +73,7 @@ See `docs/decisions.md` for the full log. Key ones:
 
 ```bash
 pnpm install
-pnpm test                 # 208 tests, no keys
+pnpm test                 # 237 tests, no keys
 pnpm typecheck && pnpm lint
 pnpm build                # needs the 6 env vars set (dummy values are fine for a build)
 pnpm dev                  # needs real keys in .env.local

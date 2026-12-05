@@ -15,13 +15,31 @@ Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
 
 ---
 
+## Merchant flow (UI rebuilt 5 Dec)
+
+**Shops price in naira, buyers scan a Solana Pay QR and pay with any Solana token, and the shop gets naira in its bank via PAJ Cash.**
+
+1. `/merchant/signup`: business name + email/phone, then a sign-in code (**demo: the code is always 123456**).
+2. `/merchant/onboarding/bank`: pick a bank, type 10 digits, the account name is checked and shown with a tick, "Yes, this is my account".
+3. `/merchant` dashboard: "Received today", payout bank, New payment, recent payments with status pills (Waiting / Paid / Naira sent / Failed) and All / Open / Paid filters.
+4. `/merchant/new`: naira keypad + note, then `/merchant/payments/[id]` with the QR, Share on WhatsApp, Copy link and a live timeline (Waiting for payment, Paid on Solana, Naira sent to your bank).
+5. Buyer: `/pay/[id]` (unchanged scan-to-pay logic) and `/pay/[id]/receipt` (Download receipt).
+
+> **Payouts are simulated.** `PAYOUTS_MODE=mock` (the default) fakes the PAJ bank list, account-name check and the naira payout, and every screen that shows a payout says **Demo**. USDC still goes on chain to `MERCHANT_WALLET`; nothing is routed to PAJ yet. See `docs/HANDOFF.md` ("Wiring real PAJ").
+
 ## Screenshots
 
-| Pick a token | Scan to pay (desktop) | Open in wallet (phone) | Paid |
-|---|---|---|---|
-| ![Pick a token](docs/screenshots/after-checkout-choose.png) | ![Scan to pay](docs/screenshots/after-checkout-scan.png) | ![Open in wallet](docs/screenshots/after-checkout-scan-mobile.png) | ![Paid](docs/screenshots/after-checkout-confirmed.png) |
+All **demo renders** (seeded demo merchant, simulated payouts, mocked token verdicts; `scripts/seed-demo.ts` + `scripts/screenshots-merchant.mjs`), not from a live payment.
 
-_Demo renders: headless screenshots with demo data and mocked token verdicts/status (`node scripts/screenshots.mjs`), devnet, not from a live payment. Replace with real-run screenshots (and a real wallet scan) before submitting._
+| Landing | Add bank | Dashboard | New payment |
+|---|---|---|---|
+| ![Landing](docs/screenshots/demo-landing-mobile.png) | ![Add bank](docs/screenshots/demo-onboarding-4-bank-verified.png) | ![Dashboard](docs/screenshots/demo-dashboard-mobile.png) | ![New payment](docs/screenshots/demo-new-payment.png) |
+
+| Payment ready | Paid | Buyer checkout | Buyer receipt |
+|---|---|---|---|
+| ![Payment ready](docs/screenshots/demo-payment-ready.png) | ![Paid](docs/screenshots/demo-payment-paid.png) | ![Checkout](docs/screenshots/demo-buyer-checkout-scan.png) | ![Receipt](docs/screenshots/demo-buyer-receipt.png) |
+
+Replace with real-run screenshots (and a real wallet scan) before submitting.
 
 ---
 
@@ -182,7 +200,7 @@ src/
 ## Tests
 
 ```bash
-pnpm test          # unit + integration, 208 tests, no keys or network needed
+pnpm test          # unit + integration, 237 tests, no keys or network needed
 pnpm test:coverage # 100% on the pure modules (money, liquidity rules, state machine, checkout flow, Solana Pay messages)
 pnpm typecheck && pnpm lint
 pnpm secrets       # secret scan of tracked files
