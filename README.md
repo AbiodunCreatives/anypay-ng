@@ -27,6 +27,11 @@ Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
 
 > **Payouts are simulated.** `PAYOUTS_MODE=mock` (the default) fakes the PAJ bank list, account-name check and the naira payout, and every screen that shows a payout says **Demo**. USDC still goes on chain to `MERCHANT_WALLET`; nothing is routed to PAJ yet. See `docs/HANDOFF.md` ("Wiring real PAJ").
 
+## UX review and implementation plan
+
+- [`docs/ux-review.md`](docs/ux-review.md): screen-by-screen UX/UI review with severities, microcopy guide and top-10 priorities.
+- [`docs/HANDOFF-ux.md`](docs/HANDOFF-ux.md): ordered tickets (UX-01 …) for the next agent, plus the real PAJ wiring plan and definition of done.
+
 ## Screenshots
 
 All **demo renders** (seeded demo merchant, simulated payouts, mocked token verdicts; `scripts/seed-demo.ts` + `scripts/screenshots-merchant.mjs`), not from a live payment.

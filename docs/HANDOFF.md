@@ -15,6 +15,8 @@
 | Docs | README, `docs/submission.md` (draft form answers), `docs/demo-script.md` (3-minute script) |
 | Not done | Playwright E2E, localnet tests, real-scan screenshots, deploy, demo video, `pnpm preflight` (needs e2e/localnet/dryrun) |
 
+> **UX review and next tickets:** [`docs/ux-review.md`](ux-review.md) (findings) and [`docs/HANDOFF-ux.md`](HANDOFF-ux.md) (tickets UX-01…26, real PAJ wiring plan, definition of done). Do the P0 tickets before recording the demo.
+
 ## Stage 6: merchant-led UI + demo payouts (5 Dec)
 
 New design system (light grey canvas, white 24px cards, near-black pill CTAs, lime `#c6f36b` as the single accent, one peach gradient hero card, floating pill nav). Old purple/teal system is gone everywhere. Tokens are in `src/app/globals.css`; buyer pages still use `src/components/ui.module.css` (restyled, same class names); merchant pages use `src/components/merchant/merchant.module.css`.
