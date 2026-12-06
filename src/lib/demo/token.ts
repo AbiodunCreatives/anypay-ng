@@ -95,7 +95,7 @@ export function decodePayment(token: string): Payment | null {
 }
 
 export type DemoMerchant = {
-  id: string; businessName: string; contact: string; contactKind: "email" | "phone";
+  id: string; slug: string; businessName: string; contact: string; contactKind: "email" | "phone";
   createdAt: number; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string;
 };
 

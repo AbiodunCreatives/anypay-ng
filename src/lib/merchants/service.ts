@@ -4,6 +4,7 @@ import { getStore } from "@/lib/payments/store";
 import type { Payment } from "@/lib/payments/types";
 import type { Merchant } from "./types";
 import { parseContact, validBusinessName } from "./contact";
+export { toPublicMerchant } from "./types";
 import { getPayouts } from "@/lib/payouts";
 import { isHostedDemo, signMerchant, decodeMerchant } from "@/lib/demo/token";
 import { writePending, readPending, listDemoPayments, setDemoCookie } from "@/lib/demo/cookies";
@@ -12,6 +13,36 @@ const OTP_TTL = 10 * 60;
 const SESSION_TTL = 30 * 24 * 3600;
 const MAX_INDEX = 300;
 export const SESSION_COOKIE = "anypay_session";
+
+/** Convert a business name to a URL-safe slug, e.g. "Hanga Frames" → "hanga-frames" */
+export function slugify(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+/** Ensure a slug is unique by appending a short suffix if needed. */
+async function uniqueSlug(base: string): Promise<string> {
+  const store = await getStore();
+  let slug = base;
+  let attempt = 0;
+  while (await store.getKV<string>(`merchant-slug:${slug}`)) {
+    attempt++;
+    slug = `${base}-${nanoid(4)}`;
+    if (attempt > 10) { slug = `${base}-${nanoid(8)}`; break; }
+  }
+  return slug;
+}
+
+/** Look up a merchant by their public slug. Returns null if not found. */
+export async function getMerchantBySlug(slug: string): Promise<Merchant | null> {
+  const store = await getStore();
+  const id = await store.getKV<string>(`merchant-slug:${slug}`);
+  if (!id) return null;
+  return store.getKV<Merchant>(`merchant:${id}`);
+}
 
 /**
  * Sign-in code delivery behind an interface. Only a MOCK exists: the code is always 123456 and the UI says so
@@ -70,6 +101,7 @@ export async function verifySignup(input: { contact: string; code: string; busin
     const name = validBusinessName(input.businessName ?? "") || pending?.businessName || "Demo shop";
     const merchant: Merchant = {
       id: nanoid(14),
+      slug: slugify(name),
       businessName: name,
       contact: contact.value,
       contactKind: pending?.kind ?? contact.kind,
@@ -91,9 +123,11 @@ export async function verifySignup(input: { contact: string; code: string; busin
   const existingId = await store.getKV<string>(`merchant-contact:${contact.value}`);
   let merchant = existingId ? await store.getKV<Merchant>(`merchant:${existingId}`) : null;
   if (!merchant) {
-    merchant = { id: nanoid(14), businessName: pending.businessName, contact: contact.value, contactKind: pending.kind, createdAt: Date.now() };
+    const slug = await uniqueSlug(slugify(pending.businessName));
+    merchant = { id: nanoid(14), slug, businessName: pending.businessName, contact: contact.value, contactKind: pending.kind, createdAt: Date.now() };
     await store.setKV(`merchant:${merchant.id}`, merchant);
     await store.setKV(`merchant-contact:${contact.value}`, merchant.id);
+    await store.setKV(`merchant-slug:${slug}`, merchant.id);
   }
   const token = await createSession(merchant.id);
   return { merchant, token };

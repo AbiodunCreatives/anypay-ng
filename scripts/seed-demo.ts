@@ -14,7 +14,7 @@ const H = 3_600_000;
 
 async function main() {
   const store = await getStore();
-  let m: Merchant = { id: "demoMerchant0001", businessName: "Adebayo Gadgets", contact: "08031234567", contactKind: "phone", createdAt: Date.now() - 3 * 86_400_000 };
+  let m: Merchant = { id: "demoMerchant0001", slug: "adebayo-gadgets", businessName: "Adebayo Gadgets", contact: "08031234567", contactKind: "phone", createdAt: Date.now() - 3 * 86_400_000 };
   await store.setKV(`merchant:${m.id}`, m);
   await store.setKV(`merchant-contact:${m.contact}`, m.id);
   m = await saveBank(m, { bankCode: "058", accountNumber: "0123454821" });
