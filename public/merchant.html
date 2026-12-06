@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AnyPay — Create Payment Link</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      background: #0f0f13; color: #f0f0f5;
+      min-height: 100vh; display: flex; align-items: flex-start; justify-content: center;
+      padding: 48px 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: 100%; max-width: 440px; }
+    h1 { font-size: 26px; font-weight: 800; margin-bottom: 6px; letter-spacing: -0.02em; }
+    .sub { color: #9090a8; font-size: 14px; margin-bottom: 32px; line-height: 1.5; }
+    .field { margin-bottom: 18px; }
+    label { display: block; font-size: 13px; font-weight: 500; color: #9090a8; margin-bottom: 6px; letter-spacing: 0.02em; }
+    input, select {
+      width: 100%; padding: 12px 14px;
+      background: #1a1a24; border: 1px solid #2e2e3e; border-radius: 10px;
+      color: #f0f0f5; font-size: 15px; font-family: inherit; outline: none;
+      transition: border-color 0.15s;
+      -webkit-appearance: none;
+    }
+    input:focus, select:focus { border-color: #9945ff; box-shadow: 0 0 0 3px rgba(153,69,255,0.15); }
+    input::placeholder { color: #60607a; }
+    select { cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%239090a8' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
+    select option { background: #1a1a24; }
+    #token { font-family: "SF Mono", "Fira Code", monospace; font-size: 13px; }
+    button {
+      width: 100%; padding: 14px 0; background: #9945ff; color: #fff;
+      border: none; border-radius: 10px; font-size: 16px; font-weight: 700;
+      cursor: pointer; margin-top: 8px; letter-spacing: 0.01em;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+    button:hover { opacity: 0.9; }
+    button:active { transform: scale(0.99); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .error {
+      color: #ff4f4f; font-size: 13px; margin-bottom: 14px;
+      background: rgba(255,79,79,0.08); border: 1px solid rgba(255,79,79,0.2);
+      border-radius: 8px; padding: 10px 12px; display: none;
+    }
+    #result {
+      margin-top: 28px; padding: 24px; background: #1a1a24;
+      border-radius: 14px; border: 1px solid #2e2e3e; display: none;
+    }
+    .result-label { font-size: 11px; font-weight: 600; color: #9090a8; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 10px; }
+    #qr { display: block; margin: 0 auto 20px; border-radius: 10px; background: #fff; padding: 8px; }
+    #url-box {
+      width: 100%; padding: 10px 12px; background: #22222e; border: 1px solid #2e2e3e;
+      border-radius: 8px; font-size: 12px; font-family: "SF Mono", monospace;
+      color: #9090a8; cursor: pointer; outline: none;
+    }
+    #url-box:focus { border-color: #9945ff; color: #f0f0f5; }
+    .open-link {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      margin-top: 14px; padding: 12px; background: rgba(153,69,255,0.1);
+      border: 1px solid rgba(153,69,255,0.25); border-radius: 8px;
+      color: #9945ff; font-size: 14px; font-weight: 600; text-decoration: none;
+      transition: background 0.15s;
+    }
+    .open-link:hover { background: rgba(153,69,255,0.18); }
+    .success-badge {
+      display: flex; align-items: center; gap: 8px;
+      color: #14f195; font-size: 13px; font-weight: 600; margin-bottom: 16px;
+    }
+    .divider { height: 1px; background: #2e2e3e; margin: 20px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Create payment link</h1>
+    <p class="sub">Shoppers pay with any Solana token — you receive USDC.</p>
+
+    <div class="field">
+      <label for="amount">AMOUNT</label>
+      <input id="amount" type="number" min="1" step="any" placeholder="15000" />
+    </div>
+
+    <div class="field">
+      <label for="currency">CURRENCY</label>
+      <select id="currency">
+        <option value="ngn">NGN — Nigerian Naira</option>
+        <option value="usd">USD — US Dollar</option>
+        <option value="eur">EUR — Euro</option>
+        <option value="gbp">GBP — British Pound</option>
+        <option value="cad">CAD — Canadian Dollar</option>
+        <option value="aud">AUD — Australian Dollar</option>
+        <option value="myr">MYR — Malaysian Ringgit</option>
+        <option value="php">PHP — Philippine Peso</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="token">ADMIN TOKEN</label>
+      <input id="token" type="text" placeholder="local-dev-admin-token-32chars!!" />
+    </div>
+
+    <div id="err" class="error"></div>
+
+    <button id="btn" onclick="createLink()">Create payment link</button>
+
+    <div id="result">
+      <div class="success-badge">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="7.5" stroke="#14f195" stroke-width="1.5"/>
+          <path d="M5 8l2 2 4-4" stroke="#14f195" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Link created
+      </div>
+      <div class="result-label">QR Code</div>
+      <img id="qr" width="200" height="200" alt="QR code" />
+      <div class="result-label">Payment URL</div>
+      <input id="url-box" type="text" readonly onclick="this.select()" />
+      <a id="open-link" class="open-link" href="#" target="_blank" rel="noopener">
+        Open checkout →
+      </a>
+    </div>
+  </main>
+
+  <script>
+    async function createLink() {
+      const amount = document.getElementById('amount').value.trim();
+      const currency = document.getElementById('currency').value;
+      const token = document.getElementById('token').value.trim();
+      const errEl = document.getElementById('err');
+      const btn = document.getElementById('btn');
+
+      errEl.style.display = 'none';
+      if (!amount) { showErr('Enter an amount'); return; }
+      if (!token)  { showErr('Enter your admin token'); return; }
+
+      btn.disabled = true;
+      btn.textContent = 'Creating…';
+
+      try {
+        const res = await fetch('/api/payments', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'authorization': 'Bearer ' + token,
+            'idempotency-key': Date.now() + '-' + Math.random(),
+          },
+          body: JSON.stringify({ fiatAmount: amount, fiatCurrency: currency }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.url) { showErr(data?.error?.code ?? 'Failed to create link'); return; }
+
+        const url = data.url;
+        document.getElementById('url-box').value = url;
+        document.getElementById('open-link').href = url;
+        document.getElementById('qr').src = '/api/qr?url=' + encodeURIComponent(url);
+        document.getElementById('result').style.display = 'block';
+        document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (e) {
+        showErr(e.message || 'Network error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create payment link';
+      }
+    }
+
+    function showErr(msg) {
+      const el = document.getElementById('err');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+  </script>
+</body>
+</html>

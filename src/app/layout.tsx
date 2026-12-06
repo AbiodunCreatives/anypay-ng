@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={geist.variable}>
-      <body style={{ fontFamily: "var(--font-geist), system-ui, sans-serif", margin: 0, background: "#fafafa" }}>
+      <body suppressHydrationWarning>
         {children}
       </body>
     </html>

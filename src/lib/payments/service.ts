@@ -66,8 +66,14 @@ export async function createPayment(opts: {
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
   });
   try {
-    await rpc.getAccountInfo(merchantUsdcAta, { commitment: "confirmed" }).send();
-  } catch {
+    const ataInfo = await rpc.getAccountInfo(merchantUsdcAta, { commitment: "confirmed", encoding: "base64" }).send();
+    if (ataInfo.value === null) {
+      throw new Error("MERCHANT_NOT_READY");
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg === "MERCHANT_NOT_READY") throw e;
+    console.error("[MERCHANT_NOT_READY] ATA check failed:", msg);
     throw new Error("MERCHANT_NOT_READY");
   }
 
@@ -699,11 +705,12 @@ export async function getPaymentStatus(paymentId: string): Promise<{
     return { status: "confirmed", signature: payment.paidSignature, slot: payment.paidSlot };
   }
 
-  // Find submitted attempt
-  const submittedAttemptId = [...payment.attempts].reverse().find(async (aid) => {
+  // Find submitted attempt (must use a loop — Array.find with async callback is always truthy)
+  let submittedAttemptId: string | undefined;
+  for (const aid of [...payment.attempts].reverse()) {
     const a = await store.getAttempt(aid);
-    return a?.status === "submitted";
-  });
+    if (a?.status === "submitted") { submittedAttemptId = aid; break; }
+  }
 
   if (!submittedAttemptId) return { status: payment.status };
   const attempt = await store.getAttempt(submittedAttemptId);

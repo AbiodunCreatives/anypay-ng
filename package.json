@@ -15,7 +15,8 @@
     "dryrun": "tsx scripts/dryrun-mainnet.ts",
     "localnet": "tsx scripts/setup-localnet.ts",
     "secrets": "bash .kiro/skills/pay-any-token-checkout/scripts/check-secrets.sh",
-    "preflight": "bash .kiro/skills/pay-any-token-checkout/scripts/preflight.sh"
+    "preflight": "bash .kiro/skills/pay-any-token-checkout/scripts/preflight.sh",
+    "create-ata": "node scripts/create-ata.js"
   },
   "dependencies": {
     "@solana-program/compute-budget": "0.20.0",

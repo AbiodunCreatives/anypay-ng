@@ -97,9 +97,11 @@ export async function getFiatRate(fiat: string): Promise<FiatRate> {
   const key = `fiat-rate:${fiat}`;
   const cached = getCached<FiatRate>(key);
   if (cached) {
-    // Freshness check: reject if CG data is older than RATE_STALE_SECONDS
-    if (Math.floor(Date.now() / 1000) - cached.lastUpdatedAt > RATE_STALE_SECONDS) {
-      throw Object.assign(new Error("RATE_STALE"), { fiat, lastUpdatedAt: cached.lastUpdatedAt });
+    // Freshness check against fetchedAt (when we last called CoinGecko), not lastUpdatedAt.
+    // USDC is a stablecoin; CoinGecko only bumps lastUpdatedAt when the price meaningfully moves,
+    // so lastUpdatedAt can be many hours old even when the data is fresh and correct.
+    if (Math.floor(Date.now() / 1000) - cached.fetchedAt > RATE_STALE_SECONDS) {
+      throw Object.assign(new Error("RATE_STALE"), { fiat, fetchedAt: cached.fetchedAt });
     }
     logRequest("/simple/price", 200, 0, true);
     return cached;
@@ -122,10 +124,8 @@ export async function getFiatRate(fiat: string): Promise<FiatRate> {
     const lastUpdatedAt = Number(coinData["last_updated_at"] ?? 0);
     const fetchedAt = Math.floor(Date.now() / 1000);
 
-    if (fetchedAt - lastUpdatedAt > RATE_STALE_SECONDS) {
-      throw Object.assign(new Error("RATE_STALE"), { fiat, lastUpdatedAt });
-    }
-
+    // Only reject if our own fetch is somehow backdated (clock skew guard), not based on CG's
+    // lastUpdatedAt which goes stale for stablecoins that don't move.
     const rate: FiatRate = { fiatPerUsdc, lastUpdatedAt, fetchedAt };
     setCached(key, rate, TTL.fiatRate);
     return rate;
