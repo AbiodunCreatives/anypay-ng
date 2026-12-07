@@ -6,7 +6,7 @@ import type { Merchant } from "./types";
 import { parseContact, validBusinessName } from "./contact";
 export { toPublicMerchant } from "./types";
 import { getPayouts } from "@/lib/payouts";
-import { isHostedDemo, signMerchant, decodeMerchant } from "@/lib/demo/token";
+import { isHostedDemo, signMerchant, decodeMerchant, merchantSlugToken, DEMO_MERCHANT_SLUG, staticDemoMerchant } from "@/lib/demo/token";
 import { writePending, readPending, listDemoPayments, setDemoCookie } from "@/lib/demo/cookies";
 
 const OTP_TTL = 10 * 60;
@@ -36,12 +36,29 @@ async function uniqueSlug(base: string): Promise<string> {
   return slug;
 }
 
-/** Look up a merchant by their public slug. Returns null if not found. */
+/** Look up a merchant by their public slug. Returns null if not found.
+ *  Hosted demo (no Redis): the seeded demo merchant resolves statically, and a signed
+ *  merchant token may be used AS the slug (that is what the static QR encodes). */
 export async function getMerchantBySlug(slug: string): Promise<Merchant | null> {
   const store = await getStore();
   const id = await store.getKV<string>(`merchant-slug:${slug}`);
-  if (!id) return null;
-  return store.getKV<Merchant>(`merchant:${id}`);
+  if (id) {
+    const byId = await store.getKV<Merchant>(`merchant:${id}`);
+    if (byId) return byId;
+  }
+  if (isHostedDemo()) {
+    if (slug === DEMO_MERCHANT_SLUG) return staticDemoMerchant();
+    const demo = decodeMerchant(slug);
+    if (demo?.slug) return demo;
+  }
+  return null;
+}
+
+/** The slug a /p/ URL (and the static QR) must use for this merchant. Hosted demo: the
+ *  seeded merchant keeps its pretty slug; every other merchant uses a signed token. */
+export function paySlugFor(m: Merchant): string {
+  if (!isHostedDemo() || m.slug === DEMO_MERCHANT_SLUG) return m.slug;
+  return merchantSlugToken(m);
 }
 
 /**
@@ -99,9 +116,13 @@ export async function verifySignup(input: { contact: string; code: string; busin
     if (input.code.trim() !== "123456") throw new Error("CODE_WRONG");
     const pending = await readPending();
     const name = validBusinessName(input.businessName ?? "") || pending?.businessName || "Demo shop";
+    let slug = slugify(name);
+    // The seeded demo merchant owns this slug statically; keep it unique so paySlugFor's
+    // token fallback kicks in for a merchant with the same name.
+    if (slug === DEMO_MERCHANT_SLUG) slug = `${slug}-shop`;
     const merchant: Merchant = {
       id: nanoid(14),
-      slug: slugify(name),
+      slug,
       businessName: name,
       contact: contact.value,
       contactKind: pending?.kind ?? contact.kind,

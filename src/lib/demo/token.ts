@@ -97,7 +97,37 @@ export function decodePayment(token: string): Payment | null {
 export type DemoMerchant = {
   id: string; slug: string; businessName: string; contact: string; contactKind: "email" | "phone";
   createdAt: number; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string;
+  /** Only set on URL/QR tokens, which never carry the full account number. */
+  accountLast4?: string;
 };
 
 export const signMerchant = (m: DemoMerchant) => signPayload(m);
 export const decodeMerchant = (t: string) => (isDemoToken(t) ? verifyPayload<DemoMerchant>(t) : null);
+
+/** Slug of the seeded demo merchant, resolvable on the hosted demo without any KV. */
+export const DEMO_MERCHANT_SLUG = "adebayo-gadgets";
+
+/** The seeded demo merchant: what /p/adebayo-gadgets and its QR resolve to on the hosted demo. */
+export function staticDemoMerchant(): DemoMerchant {
+  return {
+    id: "demoMerchant0001", slug: DEMO_MERCHANT_SLUG, businessName: "Adebayo Gadgets",
+    contact: "08031234567", contactKind: "phone", createdAt: Date.now() - 3 * 86_400_000,
+    bankCode: "058", bankName: "Guaranty Trust Bank", accountNumber: "0123454821", accountName: "Adebayo Gadgets",
+  };
+}
+
+/**
+ * A merchant token small enough to live in a URL (the /p/<slug> QR) or a request body.
+ * Same encoding as signMerchant, so decodeMerchant resolves it — but the full account
+ * number is replaced by its last 4 digits: anyone who scans the QR holds this token.
+ */
+export function merchantSlugToken(m: DemoMerchant): string {
+  const last4 = m.accountNumber?.slice(-4) ?? m.accountLast4;
+  return signPayload({
+    id: m.id, slug: m.slug, businessName: m.businessName, contact: m.contact, contactKind: m.contactKind, createdAt: m.createdAt,
+    ...(m.bankCode ? { bankCode: m.bankCode } : {}),
+    ...(m.bankName ? { bankName: m.bankName } : {}),
+    ...(m.accountName ? { accountName: m.accountName } : {}),
+    ...(last4 ? { accountLast4: last4 } : {}),
+  });
+}

@@ -123,9 +123,10 @@ export default function DashboardPage() {
         <Link href="/merchant/onboarding/bank" className={m.btnLime}><Icon name="bank" size={22} />Add your bank to start</Link>
       )}
 
-      {/* Static merchant QR — shown once bank is set up */}
+      {/* Static merchant QR — shown once bank is set up. In hosted-demo mode the URL slug
+          is a signed merchant token (merchant.paySlug), not the pretty slug. */}
       {bank && merchant.slug && (
-        <StaticQrSection slug={merchant.slug} businessName={merchant.businessName} />
+        <StaticQrSection slug={merchant.paySlug ?? merchant.slug} businessName={merchant.businessName} />
       )}
 
       <div className={m.sectionHead}>

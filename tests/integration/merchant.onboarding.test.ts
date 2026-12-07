@@ -77,6 +77,21 @@ describe("merchant onboarding (mock auth + mock PAJ)", () => {
     expect(await merchantFromToken("x".repeat(100))).toBeNull();
   });
 
+  it("slug lookup goes through the KV (non-demo mode): real slug resolves, a token-slug does not", async () => {
+    const { getMerchantBySlug } = await import("@/lib/merchants/service");
+    const { merchantSlugToken } = await import("@/lib/demo/token");
+    await startSignup({ businessName: "Slug Shop", contact: "0803 000 5555" });
+    const { merchant, token } = await verifySignup({ contact: "08030005555", code: "123456" });
+    const bySlug = await getMerchantBySlug(merchant.slug);
+    expect(bySlug).toMatchObject({ id: merchant.id, businessName: merchant.businessName });
+    expect(await getMerchantBySlug("unknown-shop")).toBeNull();
+    // Production behaviour is unchanged: a signed merchant token is NOT a resolvable slug here
+    expect(process.env.DEMO_AUTH).toBeUndefined();
+    expect(await getMerchantBySlug(merchantSlugToken(merchant))).toBeNull();
+    expect(await getMerchantBySlug(merchantSlugToken({ ...merchant, id: "x".repeat(14) }))).toBeNull();
+    void token;
+  });
+
   it("sign in: existing merchants only, resend replaces the code, lockout after 5 wrong codes", async () => {
     await expect(startSignin({ contact: "08030004444" })).rejects.toThrow("NO_ACCOUNT");
     await expect(startSignin({ contact: "nope" })).rejects.toThrow("INVALID_CONTACT");

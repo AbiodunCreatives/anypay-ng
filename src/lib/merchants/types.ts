@@ -8,6 +8,8 @@ export type Merchant = {
   bankName?: string;
   accountNumber?: string;
   accountName?: string;
+  /** Only set on hosted-demo merchant tokens, which never carry the full account number. */
+  accountLast4?: string;
   createdAt: number;
 };
 
@@ -15,6 +17,8 @@ export type Merchant = {
 export type PublicMerchant = {
   id: string;
   slug: string;
+  /** The slug /p/ URLs and the static QR must use — a signed token in hosted-demo mode. */
+  paySlug?: string;
   businessName: string;
   contact: string;
   bank?: { name: string; last4: string; accountName: string };
