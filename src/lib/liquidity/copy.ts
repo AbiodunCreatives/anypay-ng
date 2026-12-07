@@ -135,3 +135,38 @@ export function stopReason(
   const entry = getCopy(code);
   return { badge: entry.badge, line: interpolate(entry.line, vars) };
 }
+
+export type VerdictTone = "go" | "caution" | "stop";
+
+/**
+ * Everything the token list needs for one row: badge text, colour tone and the plain-language line.
+ * Never returns a raw code. If a template variable is missing, the line falls back to a generic sentence.
+ */
+export function verdictDisplay(opts: {
+  verdict: VerdictTone;
+  stops: string[];
+  cautions: string[];
+  symbol: string;
+  fiat: string;
+  needed?: string;
+  have?: string;
+}): { badge: VerdictBadge; tone: VerdictTone; line: string | null } {
+  const { verdict, stops, cautions, symbol, fiat, needed, have } = opts;
+  if (verdict === "go" && stops.length === 0 && cautions.length === 0) {
+    return { badge: "Can pay", tone: "go", line: null };
+  }
+  const known = [...stops, ...cautions].filter((c) => c in STOP_COPY || c in CAUTION_COPY);
+  const knownStops = stops.filter((c) => c in STOP_COPY);
+  const knownCautions = cautions.filter((c) => c in CAUTION_COPY);
+  const reason = stopReason(knownStops, knownCautions, { fiat, token: symbol, needed, have });
+  const tone: VerdictTone = verdict === "stop" || knownStops.length > 0 ? "stop" : "caution";
+  if (!reason || known.length === 0) {
+    return tone === "stop"
+      ? { badge: "Can't pay", tone, line: `${symbol} can't be used for this payment. Try SOL or USDC instead.` }
+      : { badge: "Careful", tone, line: null };
+  }
+  const line = /\{(fiat|token|needed|have)\}/.test(reason.line)
+    ? `You don't have enough ${symbol} to cover ${fiat}.`
+    : reason.line;
+  return { badge: reason.badge, tone, line };
+}

@@ -1,416 +1,432 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
-import { useWallet } from "@solana/wallet-adapter-react";
-import { WalletMultiButton } from "@solana/wallet-adapter-react-ui";
-import { VersionedTransaction } from "@solana/web3.js";
-import type { PublicPayment } from "@/lib/payments/types";
-import type { TokenListItem } from "@/lib/payments/service";
-import { WalletProvider } from "@/components/WalletProvider";
+import { isOnChainSignature } from "@/lib/ui/format";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
+import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
+import type { TokenListItem, PendingQuote } from "@/lib/payments/service";
+import { DemoBadge } from "@/components/merchant/MerchantFrame";
+import { describePayment, payoutStepLabel } from "@/lib/checkout/copy";
+import { AppShell } from "@/components/AppShell";
+import { Attribution } from "@/components/Attribution";
+import { TokenLogo } from "@/components/TokenLogo";
+import { verdictDisplay } from "@/lib/liquidity/copy";
+import { errorCopy } from "@/lib/payments/errorCopy";
+import { formatUnits } from "@/lib/money/units";
+import { formatUsdc, sanitizeTokenString } from "@/lib/money/format";
+import { solanaPayUrl } from "@/lib/solanaPay/messages";
+import {
+  checkoutView, stepIndex as viewStep, shouldPoll, countdown, defaultMint, isMobileUserAgent, STEP_LABELS,
+} from "@/lib/checkout/flow";
+import s from "@/components/ui.module.css";
 
 type Props = { payment: PublicPayment; merchantName: string; cluster: string };
+type StatusBody = { status: string; signature?: string; error?: { code: string }; pending?: PendingQuote };
 
-export function CheckoutClient(props: Props) {
-  return (
-    <WalletProvider cluster={props.cluster}>
-      <Checkout {...props} />
-    </WalletProvider>
-  );
+const TONE_CLASS = { go: s.badgeGo, caution: s.badgeCaution, stop: s.badgeStop } as const;
+const POLL_MS = 2000;
+
+function formatFiatDisplay(amount: string, currency: string, maxFrac = 0) {
+  return new Intl.NumberFormat("en-NG", {
+    style: "currency", currency: currency.toUpperCase(), maximumFractionDigits: maxFrac,
+  }).format(parseFloat(amount));
 }
 
-function Checkout({ payment, merchantName, cluster }: Props) {
-  const { publicKey, signTransaction, connected } = useWallet();
-  const [tokens, setTokens]         = useState<TokenListItem[] | null>(null);
-  const [tokenLoading, setTL]       = useState(false);
-  const [selected, setSelected]     = useState<TokenListItem | null>(null);
-  const [attempt, setAttempt]       = useState<{ attemptId: string; transactionBase64: string; quoteExpiresAt: number; display: Record<string, string> } | null>(null);
-  const [status, setStatus]         = useState(payment.status);
-  const [signature, setSignature]   = useState(payment.paidSignature ?? null);
-  const [error, setError]           = useState<string | null>(null);
-  const [paying, setPaying]         = useState(false);
-  const [countdown, setCountdown]   = useState(0);
-
+function useNow(active: boolean) {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!attempt) return;
-    const tick = () => {
-      const s = Math.max(0, Math.floor((attempt.quoteExpiresAt - Date.now()) / 1000));
-      setCountdown(s);
-      if (s === 0) setAttempt(null);
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+/**
+ * Scan-to-pay checkout. There is no wallet connection: the shopper picks a token, then scans a Solana Pay QR
+ * (or taps "Open in wallet" on a phone). The wallet asks our server for the tx, the shopper approves it once,
+ * and this page follows the payment through the status endpoint until it is verified on chain.
+ */
+export function CheckoutClient({ payment, merchantName, cluster }: Props) {
+  const [tokens, setTokens]         = useState<TokenListItem[] | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [simBusy, setSimBusy] = useState(false);
+  const router = useRouter();
+  const [reloadKey, setReloadKey]   = useState(0);
+  const [extraMint, setExtraMint]   = useState<string | null>(null);
+  const [mintInput, setMintInput]   = useState("");
+  const [selectedMint, setSelectedMint] = useState<string | null>(null);
+  const [choosing, setChoosing]     = useState(false);
+  const [status, setStatus]         = useState<string>(payment.status);
+  const [pending, setPending]       = useState<PendingQuote | null>(null);
+  const [failCode, setFailCode]     = useState<string | null>(null);
+  const [signature, setSignature]   = useState(payment.paidSignature ?? null);
+  const [payout, setPayout]         = useState<PublicPayout | undefined>(payment.payout);
+  const [origin, setOrigin]         = useState<string | null>(null);
+  const [mobile, setMobile]         = useState(false);
+  const [showQr, setShowQr]         = useState(false);
+  const [qr, setQr]                 = useState<{ url: string; data: string } | null>(null);
+
+  const fiat = formatFiatDisplay(payment.fiatAmount, payment.fiatCurrency);
+  const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
+  const rate = formatFiatDisplay(payment.rate.fiatPerUsdc, payment.fiatCurrency, 2);
+  const initials = merchantName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+  // Browser-only values (window) are read after mount so server and client render the same first frame.
+  useEffect(() => {
+    const t = setTimeout(() => { setOrigin(window.location.origin); setMobile(isMobileUserAgent(navigator.userAgent)); }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Token list with live liquidity verdicts (no balances: we never see the wallet)
+  useEffect(() => {
+    let cancelled = false;
+    const q = extraMint ? `?mint=${encodeURIComponent(extraMint)}` : "";
+    fetch(`/api/payments/${payment.id}/tokens${q}`)
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({})) as { tokens?: TokenListItem[]; error?: { code: string } };
+        if (cancelled) return;
+        if (!r.ok) { setTokens([]); setTokenError(errorCopy(d.error?.code)); return; }
+        const list = d.tokens ?? [];
+        setTokens(list); setTokenError(null);
+        setSelectedMint((cur) => cur ?? defaultMint(list));
+        if (extraMint && list.some((t) => t.mint === extraMint)) { setSelectedMint(extraMint); setChoosing(true); }
+      })
+      .catch(() => { if (!cancelled) { setTokens([]); setTokenError("We couldn't load tokens. Check your connection and try again."); } });
+    return () => { cancelled = true; };
+  }, [payment.id, reloadKey, extraMint]);
+
+  
+  const canSimulate = payment.payoutsDemo || payment.rate.source === "demo:fixed-rate";
+  async function simulate() {
+    if (simBusy) return;
+    setSimBusy(true);
+    try {
+      const r = await fetch(`/api/payments/${payment.id}/simulate`, { method: "POST" });
+      const d = await r.json().catch(() => ({})) as { id?: string; error?: { code: string } };
+      if (!r.ok || !d.id) { setTokenError(errorCopy(d.error?.code)); setSimBusy(false); return; }
+      router.replace(`/pay/${d.id}`);
+    } catch { setTokenError("We couldn't simulate the payment. Try again."); setSimBusy(false); }
+  }
+
+  const selected = useMemo(() => tokens?.find((t) => t.mint === selectedMint) ?? null, [tokens, selectedMint]);
+  const view = checkoutView({
+    status, tokensLoaded: tokens !== null, selectedMint: selected ? selected.mint : null, choosing,
+    pendingMint: pending?.inputMint ?? null,
+  });
+  const payUrl = origin && selected ? solanaPayUrl(origin, payment.id, selected.mint) : null;
+  const now = useNow(view === "scan" || view === "approve");
+
+  // QR for the solana: URL (rendered locally, nothing leaves the page)
+  useEffect(() => {
+    if (!payUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(payUrl, { width: 480, margin: 1, errorCorrectionLevel: "M", color: { dark: "#0e1220", light: "#ffffff" } })
+      .then((data) => { if (!cancelled) setQr({ url: payUrl, data }); })
+      .catch(() => { /* the deep-link button still works */ });
+    return () => { cancelled = true; };
+  }, [payUrl]);
+
+  // Follow the payment: the wallet submits on its own, the server finds it by reference
+  const poll = shouldPoll(view);
+  useEffect(() => {
+    if (!poll) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const r = await fetch(`/api/payments/${payment.id}/status`, { cache: "no-store" });
+        const d = await r.json() as StatusBody;
+        if (stopped || !r.ok) return;
+        if (d.signature) setSignature(d.signature);
+        setFailCode(d.error?.code ?? null);
+        setPending(d.pending ?? null);
+        setStatus(d.status);
+      } catch { /* keep polling */ }
+    };
+    void tick();
+    const id = setInterval(tick, POLL_MS);
+    return () => { stopped = true; clearInterval(id); };
+  }, [poll, payment.id]);
+
+  const pickToken = useCallback((t: TokenListItem) => {
+    if (t.verdict === "stop") return;
+    setSelectedMint(t.mint); setChoosing(false); setPending(null);
+  }, []);
+
+  const addMint = useCallback(() => {
+    const m = mintInput.trim();
+    if (m.length >= 32 && m.length <= 44) { setTokens(null); setExtraMint(m); }
+  }, [mintInput]);
+
+  // After a verified payment to a bank-settled merchant, follow the naira payout until it lands.
+  const payoutDone = payout?.status === "COMPLETED" || payout?.status === "ERROR";
+  useEffect(() => {
+    if (status !== "confirmed" || !payment.settlesToBank || payoutDone) return;
+    let live = true;
+    const tick = async () => {
+      try {
+        const r = (await (await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" })).json()) as { payout?: PublicPayout | null };
+        if (live && r.payout) setPayout(r.payout);
+      } catch { /* keep polling */ }
     };
     tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [attempt]);
+    const t = setInterval(tick, 3000);
+    return () => { live = false; clearInterval(t); };
+  }, [status, payment.id, payment.settlesToBank, payoutDone]);
 
-  useEffect(() => {
-    if (!connected || !publicKey) return;
-    setTL(true); setTokens(null);
-    fetch(`/api/payments/${payment.id}/tokens?wallet=${publicKey.toBase58()}`)
-      .then(r => r.json())
-      .then((d: { tokens?: TokenListItem[] }) => setTokens(d.tokens ?? []))
-      .catch(() => setTokens([]))
-      .finally(() => setTL(false));
-  }, [connected, publicKey, payment.id]);
+  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
 
-  useEffect(() => {
-    if (status !== "submitted") return;
-    const id = setInterval(async () => {
-      try {
-        const r = await fetch(`/api/payments/${payment.id}/status`);
-        const d = await r.json() as { status: string; signature?: string };
-        setStatus(d.status);
-        if (d.signature) setSignature(d.signature);
-        if (["confirmed","failed","expired"].includes(d.status)) clearInterval(id);
-      } catch {/* ignore */}
-    }, 1500);
-    return () => clearInterval(id);
-  }, [status, payment.id]);
-
-  const handleSelectToken = useCallback(async (token: TokenListItem) => {
-    if (token.verdict === "stop") return;
-    setSelected(token); setAttempt(null); setError(null);
-    try {
-      const r = await fetch(`/api/payments/${payment.id}/attempts`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ wallet: publicKey!.toBase58(), inputMint: token.mint }),
-      });
-      const d = await r.json() as { attemptId?: string; transactionBase64?: string; quoteExpiresAt?: number; display?: Record<string, string>; error?: { code: string } };
-      if (!r.ok || !d.transactionBase64) { setError(d.error?.code ?? "Failed to get quote"); setSelected(null); return; }
-      setAttempt({ attemptId: d.attemptId!, transactionBase64: d.transactionBase64, quoteExpiresAt: d.quoteExpiresAt!, display: d.display ?? {} });
-    } catch (e) { setError(e instanceof Error ? e.message : "Network error"); setSelected(null); }
-  }, [payment.id, publicKey]);
-
-  const handlePay = useCallback(async () => {
-    if (!attempt || !signTransaction) return;
-    setPaying(true); setError(null);
-    try {
-      const tx = VersionedTransaction.deserialize(Buffer.from(attempt.transactionBase64, "base64"));
-      const signed = await signTransaction(tx);
-      const r = await fetch(`/api/payments/${payment.id}/attempts/${attempt.attemptId}/submit`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ signedTransactionBase64: Buffer.from(signed.serialize()).toString("base64") }),
-      });
-      const d = await r.json() as { error?: { code: string } };
-      if (!r.ok) { setError(d.error?.code ?? "Submission failed"); return; }
-      setStatus("submitted"); setAttempt(null);
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "unknown";
-      setError(msg.includes("rejected") ? "Cancelled in wallet — nothing was sent." : msg);
-    } finally { setPaying(false); }
-  }, [attempt, signTransaction, payment.id]);
-
-  const fiatFormatted = new Intl.NumberFormat("en-NG", {
-    style: "currency", currency: payment.fiatCurrency.toUpperCase(), maximumFractionDigits: 0,
-  }).format(parseFloat(payment.fiatAmount));
-
-  const usdcAmt = (Number(BigInt(payment.usdcTargetAtomic)) / 1_000_000).toFixed(2);
-
-  // ── Confirmed ──────────────────────────────────────────────────────────────
-  if (status === "confirmed") return (
-    <Screen>
-      <div style={S.successRing}>
-        <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-          <circle cx="24" cy="24" r="23" stroke="var(--green)" strokeWidth="2" />
-          <path d="M14 24l7 7 13-13" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-        </svg>
-      </div>
-      <h2 style={S.successTitle}>Payment confirmed</h2>
-      <p style={S.sub}>{merchantName} received {usdcAmt} USDC</p>
-      {signature && (
-        <a href={`https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}`}
-          target="_blank" rel="noopener noreferrer" style={S.link}>
-          View on Solscan →
-        </a>
-      )}
-      <PoweredBy />
-    </Screen>
-  );
-
-  // ── Expired ────────────────────────────────────────────────────────────────
-  if (status === "expired") return (
-    <Screen>
-      <div style={{ fontSize: 40, textAlign: "center", marginBottom: 12 }}>⏳</div>
-      <h2 style={{ ...S.successTitle, color: "var(--text2)" }}>Link expired</h2>
-      <p style={S.sub}>Ask {merchantName} for a new payment link.</p>
-    </Screen>
-  );
-
-  // ── Main checkout ──────────────────────────────────────────────────────────
-  return (
-    <Screen>
-      {cluster !== "mainnet" && (
-        <div style={S.devBanner}>🧪 Devnet — test funds only</div>
-      )}
-
-      {/* Amount header */}
-      <div style={S.amountBlock}>
-        <span style={S.merchantLabel}>{merchantName}</span>
-        <div style={S.amount}>{fiatFormatted}</div>
-        <div style={S.usdcLine}>≈ {usdcAmt} USDC</div>
-      </div>
-
-      {/* Wallet button */}
-      <div style={{ marginBottom: 20 }}>
-        <WalletMultiButton style={{
-          width: "100%", justifyContent: "center", minHeight: 48,
-          borderRadius: "var(--radius-sm)", background: "var(--accent)",
-          fontSize: 15, fontWeight: 600,
-        }} />
-      </div>
-
-      {/* Submitting */}
-      {status === "submitted" && (
-        <div style={S.submitting}>
-          <Spinner />
-          <div>
-            <p style={{ fontWeight: 600, margin: 0 }}>Confirming on Solana…</p>
-            <p style={{ fontSize: 13, color: "var(--text2)", margin: "2px 0 0" }}>Usually takes a few seconds</p>
+  // ── Confirmed (only after server-side verifyPayment) ───────────────────
+  if (status === "confirmed") {
+    return (
+      <AppShell cluster={cluster}>
+        {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
+        <div className={`${s.card} ${s.cardFlush}`}>
+          <div className={s.success}>
+            <div className={s.check} aria-hidden>
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </div>
+            <p className={s.eyebrow}>Paid ✓</p>
+            <div className={s.successAmount}>{fiat}</div>
+            <p className={s.muted}>{payment.settlesToBank ? `${merchantName} has been paid.` : `${merchantName} received ${usdc} USDC.`}</p>
+          </div>
+          <div className={s.section}>
+            {payment.settlesToBank && (
+              <ol className={s.timeline} style={{ marginTop: 0, marginBottom: 18 }} aria-label="Payment progress">
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Paid on Solana</li>
+                <li className={`${s.tlItem} ${payout?.status === "COMPLETED" ? s.tlDone : s.tlActive}`}>
+                  <span className={s.tlDot}>{payout?.status === "COMPLETED" ? "✓" : ""}</span>
+                  <span>{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo || payout?.demo })}{(payment.payoutsDemo || payout?.demo) && <span className={s.small} style={{ display: "block" }}>Demo: payout simulated, no real naira moved</span>}</span>
+                </li>
+              </ol>
+            )}
+            <div className={s.lines}>
+              <div className={s.line}><span className={s.lineLabel}>Merchant</span><span className={s.lineValue}>{merchantName}</span></div>
+              <div className={s.line}><span className={s.lineLabel}>Merchant received</span><span className={s.lineValue}>{usdc} USDC</span></div>
+              {selected && <div className={s.line}><span className={s.lineLabel}>Paid with</span><span className={s.lineValue}>{sanitizeTokenString(selected.symbol, 10)}</span></div>}
+            </div>
+            <div className={s.btnRow}>
+              <Link href={`/pay/${payment.id}/receipt`} className={`${s.btn} ${s.btnPrimary}`}>View receipt</Link>
+              {solscan && <a href={solscan} target="_blank" rel="noopener noreferrer" className={`${s.btn} ${s.btnGhost}`}>View on Solscan ↗</a>}
+            </div>
+            <Attribution />
           </div>
         </div>
-      )}
+      </AppShell>
+    );
+  }
 
-      {/* Token list */}
-      {connected && !attempt && status !== "submitted" && (
-        <div>
-          {tokenLoading && (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 0", color: "var(--text2)", fontSize: 14 }}>
-              <Spinner size={16} /> Loading your tokens…
+  // ── Payment link expired ───────────────────────────────────────────────
+  if (status === "expired") {
+    return (
+      <AppShell cluster={cluster}>
+        <div className={`${s.card} ${s.empty}`}>
+          <div className={s.emptyIcon} aria-hidden>⏳</div>
+          <h1 className={s.h2}>This payment link has expired</h1>
+          <p className={s.muted} style={{ marginTop: 6 }}>Ask {merchantName} for a new one. Nothing was charged.</p>
+        </div>
+      </AppShell>
+    );
+  }
+
+  const step = viewStep(view);
+  const linkLeft = countdown(payment.expiresAt, now);
+  const quoteLeft = pending ? countdown(pending.quoteExpiresAt, now) : null;
+  const failedVerify = view === "failed" && failCode === "VERIFY_MISMATCH";
+  const copy = describePayment({ settlesToBank: payment.settlesToBank, demo: payment.payoutsDemo, fiat, usdc });
+  const symbol = selected ? (sanitizeTokenString(selected.symbol, 10) || "?") : "";
+  const estimate = selected?.estimateAtomic ? formatUnits(BigInt(selected.estimateAtomic), selected.decimals, 6) : null;
+  const isUsdc = symbol === "USDC";
+
+  return (
+    <AppShell cluster={cluster}>
+      {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
+      <div className={`${s.card} ${s.cardFlush}`}>
+        {/* Amount hero */}
+        <div className={s.hero}>
+          <span className={s.merchant}><span className={s.merchantAvatar} aria-hidden>{initials}</span>{merchantName}</span>
+          <div className={s.amount}>{fiat}</div>
+          <div className={s.amountSub}>{copy.youPay}</div>
+          <div className={s.amountSub} style={{ fontSize: 13 }}>{copy.shopGets}</div>
+          <details className={s.usdcHelp}><summary>What is USDC?</summary>A digital dollar. We swap your token to it for you, inside the same payment.</details>
+          <div className={s.rateLine}>
+            {payment.rate.source === "demo:fixed-rate" ? "Demo rate" : "Live rate"}: 1 USDC = {rate} ·{" "}
+            {payment.rate.source !== "demo:fixed-rate" && <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>}
+          </div>
+        </div>
+
+        <div className={s.steps} aria-hidden>
+          {STEP_LABELS.map((l, i) => <span key={l} className={`${s.step} ${i <= step ? s.stepOn : ""}`} />)}
+        </div>
+        <p className={s.stepLabel}>Step {step + 1} of {STEP_LABELS.length} · {STEP_LABELS[step]}</p>
+
+        <div className={s.section}>
+          {view === "loading" && (
+            <div className={s.tokenList} aria-busy="true" aria-label="Loading tokens">
+              <div className={s.skeleton} /><div className={s.skeleton} /><div className={s.skeleton} />
             </div>
           )}
-          {tokens && tokens.length === 0 && (
-            <p style={{ color: "var(--text2)", fontSize: 14, textAlign: "center", padding: "16px 0" }}>
-              No tokens found in this wallet.
-            </p>
+
+          {/* Choose a token */}
+          {view === "choose" && (
+            <div>
+              <div className={s.listHead}><h2 className={s.h2}>Pay with</h2></div>
+              <p className={s.small} style={{ marginBottom: 10 }}>No wallet connection needed. Pick a token, then scan with your wallet app.</p>
+              {tokenError && (
+                <div className={`${s.notice} ${s.noticeError}`} role="alert" style={{ marginTop: 0, alignItems: "center", justifyContent: "space-between" }}>
+                  <span>{tokenError}</span>
+                  <button type="button" className={s.btnText} onClick={() => { setTokens(null); setReloadKey((k) => k + 1); }}>Retry</button>
+                </div>
+              )}
+              <div className={s.tokenList}>
+                {(tokens ?? []).map((t) => (
+                  <TokenRow key={t.mint} token={t} fiat={fiat} selected={t.mint === selectedMint} onSelect={pickToken} />
+                ))}
+              </div>
+              <form className={s.copyRow} style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); addMint(); }}>
+                <input className={`${s.input} ${s.mono}`} placeholder="Other token: paste mint" value={mintInput}
+                  onChange={(e) => setMintInput(e.target.value)} aria-label="Token mint address" maxLength={44} />
+                <button type="submit" className={`${s.btn} ${s.btnGhost} ${s.btnAuto}`}>Check</button>
+              </form>
+              {canSimulate && (
+                <p style={{ marginTop: 16 }}>
+                  <button type="button" className={`${s.btn} ${s.btnGhost}`} onClick={simulate} disabled={simBusy}>
+                    {simBusy ? "Simulating…" : "Simulate payment (Demo)"}
+                  </button>
+                </p>
+              )}
+              <Attribution />
+            </div>
           )}
-          {tokens && tokens.map(token => (
-            <TokenRow key={token.mint} token={token} fiatFormatted={fiatFormatted}
-              onSelect={handleSelectToken} isSelected={selected?.mint === token.mint} />
-          ))}
+
+          {/* Scan, or approve once the wallet has the tx */}
+          {(view === "scan" || view === "approve") && selected && payUrl && (
+            <div>
+              <div className={s.reviewHead}>
+                <TokenLogo url={selected.logoUrl} symbol={symbol} size={44} />
+                <div style={{ flex: 1 }}>
+                  <p className={s.small}>Paying with</p>
+                  <h2 className={s.h2}>{symbol}</h2>
+                </div>
+                <button type="button" className={s.btnText} onClick={() => setChoosing(true)}>Change token</button>
+              </div>
+
+              {view === "approve" && pending && quoteLeft ? (
+                <div className={s.status} aria-live="polite" style={{ marginBottom: 14 }}>
+                  <span className={s.spinner} />
+                  <div>
+                    <p className={s.statusTitle}>Approve in your wallet</p>
+                    <p className={s.small}>
+                      Your wallet is showing {formatUnits(BigInt(pending.payAmountAtomic), pending.decimals, 6)} {sanitizeTokenString(pending.symbol, 10)}.{" "}
+                      {quoteLeft.expired ? "This quote ran out. Scan again for a fresh one." : `Quote valid for ${quoteLeft.label}.`}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className={s.muted} style={{ fontSize: 14, marginBottom: 14 }}>
+                  {mobile ? "Tap below to open your wallet app." : "Scan with Phantom, Solflare or any Solana Pay wallet."}{" "}
+                  Nothing to connect. You approve one payment for the exact amount, right in your wallet.
+                </p>
+              )}
+
+              {(!mobile || showQr) && qr?.url === payUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- local data: URL, nothing to optimise
+                <img src={qr.data} alt={`Solana Pay QR code: pay ${fiat} with ${symbol}`} width={240} height={240} className={s.qr} />
+              )}
+
+              <div className={s.btnRow}>
+                <a href={payUrl} className={`${s.btn} ${mobile ? s.btnPrimary : s.btnGhost}`}>
+                  {mobile ? "Open in wallet" : "On your phone? Open in wallet"}
+                </a>
+                {mobile && !showQr && (
+                  <button type="button" className={`${s.btn} ${s.btnGhost}`} onClick={() => setShowQr(true)}>Show QR code instead</button>
+                )}
+              </div>
+
+              <div className={s.lines} style={{ marginTop: 16 }}>
+                <div className={`${s.line} ${s.lineStrong}`}>
+                  <span className={s.lineLabel}>You pay</span>
+                  <span className={s.lineValue}>{isUsdc ? `${usdc} USDC` : estimate ? `≈ ${estimate} ${symbol}` : "Shown in your wallet"}</span>
+                </div>
+                <div className={s.line}><span className={s.lineLabel}>The shop receives</span><span className={s.lineValue}>{copy.shopRow}</span></div>
+                <div className={s.line}><span className={s.lineLabel}>Network fee</span><span className={s.lineValue}>A tiny amount of SOL</span></div>
+                {!isUsdc && <div className={s.line}><span className={s.lineLabel}>Extra USDC</span><span className={s.lineValue}>Stays in your wallet</span></div>}
+                <div className={s.line}>
+                  <span className={s.lineLabel}>Link valid for</span>
+                  <span className={`${s.timer} ${linkLeft.left < 60 ? s.timerLow : ""}`}>{linkLeft.label}</span>
+                </div>
+              </div>
+              {!isUsdc && (
+                <p className={s.small} style={{ marginTop: 8 }}>
+                  Estimate from CoinGecko prices. The exact amount is fixed when you scan and shown in your wallet before you approve.{" "}
+                  <button type="button" className={s.btnText} onClick={() => setReloadKey((k) => k + 1)}>Refresh estimate</button>
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Confirming: the wallet submitted, the server found it by reference */}
+          {view === "confirming" && (
+            <div aria-live="polite">
+              <div className={s.status}>
+                <span className={s.spinner} />
+                <div>
+                  <p className={s.statusTitle}>Confirming on Solana…</p>
+                  <p className={s.small}>This usually takes a few seconds. You can keep this page open.</p>
+                </div>
+              </div>
+              <ol className={s.timeline}>
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
+                <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Found on Solana</li>
+                <li className={`${s.tlItem} ${s.tlActive}`}><span className={s.tlDot} />Checking the merchant got {usdc} USDC</li>
+                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo })}</li>}
+              </ol>
+            </div>
+          )}
+
+          {/* Failed */}
+          {view === "failed" && (
+            <div className={`${s.notice} ${failedVerify ? s.noticeWarn : s.noticeError}`} role="alert" style={{ marginTop: 0, marginBottom: 16, flexDirection: "column" }}>
+              <span className={s.noticeTitle}>Payment didn&apos;t go through</span>
+              <span>{errorCopy(failCode ?? "NOT_LANDED")}{failedVerify ? ` Reference ${payment.id.slice(0, 8)}.` : ""}</span>
+              {!failedVerify && (
+                <button type="button" className={`${s.btn} ${s.btnGhost}`} style={{ height: 42, marginTop: 6 }}
+                  onClick={() => { setStatus("created"); setFailCode(null); setPending(null); }}>Try again</button>
+              )}
+            </div>
+          )}
         </div>
-      )}
-
-      {/* Review */}
-      {attempt && selected && (
-        <div style={S.reviewBox}>
-          <p style={{ fontWeight: 700, fontSize: 15, margin: "0 0 14px", color: "var(--text)" }}>Review payment</p>
-          <ReviewLine label="You send"           value={`≈ ${attempt.display.payAmount} ${attempt.display.payToken}`} />
-          <ReviewLine label={`${merchantName} gets`} value={`${usdcAmt} USDC`} />
-          <ReviewLine label="Extra USDC"         value="stays in your wallet" />
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16, marginTop: 4 }}>
-            <span style={{ fontSize: 13, color: "var(--text2)" }}>Quote expires</span>
-            <span style={{ fontWeight: 700, fontSize: 15, color: countdown < 10 ? "var(--red)" : "var(--green)" }}>
-              0:{String(countdown).padStart(2, "0")}
-            </span>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={handlePay} disabled={paying || countdown === 0 || !signTransaction} style={S.btnPrimary}>
-              {paying ? "Check wallet…" : `Pay ${fiatFormatted}`}
-            </button>
-            <button onClick={() => { setAttempt(null); setSelected(null); }} style={S.btnGhost}>
-              Back
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Failed */}
-      {status === "failed" && (
-        <div style={S.errorBox}>
-          <p style={{ fontWeight: 600, margin: "0 0 4px" }}>Payment failed</p>
-          <p style={{ fontSize: 13, color: "var(--text2)", margin: "0 0 10px" }}>Nothing was taken. You can try again.</p>
-          <button onClick={() => setStatus("created")} style={S.btnGhost}>Try again</button>
-        </div>
-      )}
-
-      {error && <p style={S.errorText}>{error}</p>}
-
-      <PoweredBy />
-    </Screen>
+      </div>
+    </AppShell>
   );
 }
 
-// ── Sub-components ──────────────────────────────────────────────────────────
-
-function TokenRow({ token, fiatFormatted, onSelect, isSelected }: {
-  token: TokenListItem; fiatFormatted: string;
-  onSelect: (t: TokenListItem) => void; isSelected: boolean;
+function TokenRow({ token, fiat, selected, onSelect }: {
+  token: TokenListItem; fiat: string; selected: boolean; onSelect: (t: TokenListItem) => void;
 }) {
-  const canPay = token.verdict !== "stop";
-  const symbol = token.symbol.replace(/[\u0000-\u001F\u202A-\u202E\u2066-\u2069]/g, "").slice(0, 10);
-  const name   = token.name.replace(/[\u0000-\u001F\u202A-\u202E\u2066-\u2069]/g, "").slice(0, 28);
-  const bal    = (Number(BigInt(token.balanceAtomic)) / 10 ** token.decimals).toFixed(4);
-
-  const badgeStyle: React.CSSProperties = {
-    fontSize: 10, fontWeight: 700, letterSpacing: "0.04em",
-    padding: "2px 7px", borderRadius: 99,
-    background: token.verdict === "go" ? "rgba(20,241,149,0.12)" : token.verdict === "caution" ? "rgba(245,158,11,0.12)" : "rgba(144,144,168,0.12)",
-    color: token.verdict === "go" ? "var(--green)" : token.verdict === "caution" ? "var(--amber)" : "var(--text3)",
-  };
+  const symbol = sanitizeTokenString(token.symbol, 10) || "?";
+  const name   = sanitizeTokenString(token.name, 28);
+  const v = verdictDisplay({ verdict: token.verdict, stops: token.stops, cautions: token.cautions, symbol, fiat });
+  const canPay = v.tone !== "stop";
+  const est = token.estimateAtomic ? formatUnits(BigInt(token.estimateAtomic), token.decimals, 4) : null;
 
   return (
-    <button onClick={() => canPay && onSelect(token)} disabled={!canPay}
-      style={{
-        width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
-        border: "1px solid", borderColor: isSelected ? "var(--accent)" : "var(--border)",
-        borderRadius: "var(--radius-sm)", background: isSelected ? "rgba(153,69,255,0.07)" : "var(--surface2)",
-        cursor: canPay ? "pointer" : "not-allowed", marginBottom: 8, textAlign: "left",
-        opacity: canPay ? 1 : 0.5, minHeight: 60, transition: "border-color 0.15s, background 0.15s",
-      }}>
-      {/* Avatar */}
-      <div style={{
-        width: 38, height: 38, borderRadius: "50%", background: "var(--surface)",
-        border: "1px solid var(--border)", display: "flex", alignItems: "center",
-        justifyContent: "center", fontWeight: 800, fontSize: 13, flexShrink: 0, color: "var(--text2)",
-      }}>
-        {symbol.slice(0, 2)}
+    <button type="button" onClick={() => canPay && onSelect(token)} disabled={!canPay}
+      className={`${s.token} ${!canPay ? s.tokenDisabled : ""} ${selected ? s.tokenSelected : ""}`}
+      aria-pressed={selected} aria-label={`${symbol}: ${v.badge}${v.line ? `. ${v.line}` : ""}`}>
+      <TokenLogo url={token.logoUrl} symbol={symbol} />
+      <div className={s.tokenMain}>
+        <div className={s.tokenSym}>{symbol}<span className={`${s.badge} ${TONE_CLASS[v.tone]}`}>{v.badge}</span></div>
+        <div className={s.tokenName}>{name}</div>
+        {v.line && <div className={s.tokenLine}>{v.line}</div>}
       </div>
-      {/* Info */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text)" }}>{symbol}</div>
-        <div style={{ fontSize: 12, color: "var(--text3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</div>
-        {!canPay && token.reasons[0] && (
-          <div style={{ fontSize: 11, color: "var(--text3)", marginTop: 2 }}>{stopReason(token.reasons[0], fiatFormatted, symbol)}</div>
-        )}
+      <div className={s.tokenRight}>
+        {est && <div className={s.tokenBal}>{symbol === "USDC" ? est : `≈ ${est}`}</div>}
+        {est && <div className={s.tokenUsd}>{symbol}</div>}
       </div>
-      {/* Right */}
-      <div style={{ flexShrink: 0, textAlign: "right", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{bal}</span>
-        {token.valueUsd && <span style={{ fontSize: 11, color: "var(--text3)" }}>${token.valueUsd}</span>}
-        <span style={badgeStyle}>{token.verdict === "go" ? "Pay" : token.verdict === "caution" ? "Caution" : "Can't pay"}</span>
-      </div>
+      {canPay ? <svg className={s.chev} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden><path d="M9 6l6 6-6 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg> : null}
     </button>
   );
 }
-
-function ReviewLine({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 10 }}>
-      <span style={{ color: "var(--text2)" }}>{label}</span>
-      <span style={{ fontWeight: 500, color: "var(--text)" }}>{value}</span>
-    </div>
-  );
-}
-
-function Screen({ children }: { children: React.ReactNode }) {
-  return (
-    <main style={{ minHeight: "100dvh", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "24px 16px 48px" }}>
-      <div style={{ width: "100%", maxWidth: 420 }}>{children}</div>
-    </main>
-  );
-}
-
-function Spinner({ size = 20 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" fill="none"
-      style={{ animation: "spin 0.8s linear infinite", flexShrink: 0 }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      <circle cx="10" cy="10" r="8" stroke="var(--text3)" strokeWidth="2" />
-      <path d="M10 2a8 8 0 018 8" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function PoweredBy() {
-  return (
-    <p style={{ fontSize: 11, color: "var(--text3)", textAlign: "center", marginTop: 24 }}>
-      Prices by{" "}
-      <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng" target="_blank" rel="noopener noreferrer"
-        style={{ color: "var(--text3)", textDecoration: "underline" }}>CoinGecko</a>
-      {" "}· Swaps by{" "}
-      <a href="https://jup.ag" target="_blank" rel="noopener noreferrer"
-        style={{ color: "var(--text3)", textDecoration: "underline" }}>Jupiter</a>
-    </p>
-  );
-}
-
-function stopReason(code: string, fiat: string, token: string): string {
-  const r: Record<string, string> = {
-    NO_PRICE: `No live price for ${token}`,
-    THIN_LIQUIDITY: `Not enough liquidity`,
-    THIN_FOR_AMOUNT: `Pool too small for ${fiat}`,
-    STALE_TRADES: `No recent trades`,
-    BONDING_CURVE: `Still on launch curve`,
-    HONEYPOT: `Can't be sold`,
-    HIGH_PRICE_IMPACT: `Price impact too high`,
-    RATE_MISMATCH: `Price 3%+ off market`,
-    NO_ROUTE: `No swap route`,
-    NOT_ENOUGH_BALANCE: `Insufficient balance`,
-    NEED_SOL_FOR_FEES: `Need ~0.01 SOL for fees`,
-  };
-  return r[code] ?? "Can't use for this payment";
-}
-
-// ── Styles ──────────────────────────────────────────────────────────────────
-
-const S = {
-  devBanner: {
-    background: "rgba(153,69,255,0.1)", border: "1px solid rgba(153,69,255,0.25)",
-    borderRadius: "var(--radius-sm)", padding: "8px 12px", fontSize: 13,
-    color: "var(--accent)", textAlign: "center", marginBottom: 16,
-  } as React.CSSProperties,
-
-  amountBlock: {
-    textAlign: "center", padding: "28px 0 24px",
-  } as React.CSSProperties,
-
-  merchantLabel: {
-    display: "block", fontSize: 13, color: "var(--text2)", marginBottom: 6, letterSpacing: "0.02em",
-  } as React.CSSProperties,
-
-  amount: {
-    fontSize: 44, fontWeight: 800, letterSpacing: "-0.02em", color: "var(--text)", lineHeight: 1.1,
-  } as React.CSSProperties,
-
-  usdcLine: {
-    fontSize: 15, color: "var(--text2)", marginTop: 6,
-  } as React.CSSProperties,
-
-  submitting: {
-    display: "flex", alignItems: "center", gap: 14,
-    background: "rgba(20,241,149,0.07)", border: "1px solid rgba(20,241,149,0.2)",
-    borderRadius: "var(--radius-sm)", padding: "14px 16px", marginBottom: 16,
-  } as React.CSSProperties,
-
-  reviewBox: {
-    background: "var(--surface2)", border: "1px solid var(--border)",
-    borderRadius: "var(--radius)", padding: "18px 16px", marginBottom: 12,
-  } as React.CSSProperties,
-
-  errorBox: {
-    background: "rgba(255,79,79,0.08)", border: "1px solid rgba(255,79,79,0.25)",
-    borderRadius: "var(--radius-sm)", padding: "14px 16px", marginTop: 12,
-  } as React.CSSProperties,
-
-  errorText: {
-    color: "var(--red)", fontSize: 13, marginTop: 10,
-  } as React.CSSProperties,
-
-  successRing: {
-    display: "flex", justifyContent: "center", marginBottom: 16, marginTop: 16,
-  } as React.CSSProperties,
-
-  successTitle: {
-    fontSize: 22, fontWeight: 700, textAlign: "center", marginBottom: 8,
-  } as React.CSSProperties,
-
-  sub: {
-    fontSize: 15, color: "var(--text2)", textAlign: "center", marginBottom: 16,
-  } as React.CSSProperties,
-
-  link: {
-    display: "block", textAlign: "center", color: "var(--accent)", fontSize: 14, marginTop: 4,
-  } as React.CSSProperties,
-
-  btnPrimary: {
-    flex: 1, padding: "13px 0", background: "var(--accent)", color: "#fff",
-    border: "none", borderRadius: "var(--radius-sm)", fontSize: 15, fontWeight: 700,
-    cursor: "pointer", minHeight: 48,
-  } as React.CSSProperties,
-
-  btnGhost: {
-    padding: "13px 18px", background: "transparent", color: "var(--text2)",
-    border: "1px solid var(--border)", borderRadius: "var(--radius-sm)",
-    fontSize: 14, cursor: "pointer", minHeight: 48,
-  } as React.CSSProperties,
-};

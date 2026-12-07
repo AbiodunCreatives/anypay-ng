@@ -24,9 +24,14 @@ import {
   type Rpc,
   type SolanaRpcApi,
 } from "@solana/kit";
-import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS, getTransferCheckedInstruction } from "@solana-program/token";
+import {
+  findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS, getTransferCheckedInstruction,
+  getTransferInstruction, getBurnInstruction, getCreateAssociatedTokenIdempotentInstruction,
+  getApproveInstruction, getApproveCheckedInstruction, getSetAuthorityInstruction, getCloseAccountInstruction, AuthorityType,
+} from "@solana-program/token";
 import { getAddMemoInstruction } from "@solana-program/memo";
-import { getSetComputeUnitLimitInstruction } from "@solana-program/compute-budget";
+import { getSetComputeUnitLimitInstruction, getSetComputeUnitPriceInstruction } from "@solana-program/compute-budget";
+import { getTransferSolInstruction, getCreateAccountInstruction, getAssignInstruction } from "@solana-program/system";
 import { JUPITER_PROGRAM_ADDRESS } from "@/config/programs";
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -347,5 +352,165 @@ describe("inspectTx — negative cases", () => {
         plan: "direct",
       }),
     ).rejects.toThrow("UNSAFE_TX");
+  });
+});
+
+describe("inspectTx — injected / hostile instructions (HANDOFF Phase 10)", () => {
+  const why = async (p: Promise<unknown>) => {
+    try { await p; } catch (e) { return (e as Error & { why?: string }).message + ":" + (e as { why?: string }).why; }
+    return "RESOLVED";
+  };
+
+  it("rejects an injected Approve (delegate takeover of the shopper's token account)", async () => {
+    const delegate = referenceAddr;
+    const approve = getApproveInstruction({
+      source: shopperUsdcAta, delegate, owner: createNoopSigner(shopperAddr), amount: 1_000_000_000n,
+    });
+    const tx = await buildRawTx([cuIx(), approve, transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:FORBIDDEN_TOKEN_IX");
+  });
+
+  it("rejects an injected ApproveChecked", async () => {
+    const approve = getApproveCheckedInstruction({
+      source: shopperUsdcAta, mint: USDC_MINT, delegate: referenceAddr, owner: createNoopSigner(shopperAddr),
+      amount: 1n, decimals: 6,
+    });
+    const tx = await buildRawTx([cuIx(), approve, transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:FORBIDDEN_TOKEN_IX");
+  });
+
+  it("rejects an injected SetAuthority (ownership change of the token account)", async () => {
+    const setAuth = getSetAuthorityInstruction({
+      owned: shopperUsdcAta, owner: createNoopSigner(shopperAddr),
+      authorityType: AuthorityType.AccountOwner, newAuthority: merchantAddr,
+    });
+    const tx = await buildRawTx([cuIx(), setAuth, transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:FORBIDDEN_TOKEN_IX");
+  });
+
+  it("rejects CloseAccount that sends the reclaimed rent to a non-shopper address", async () => {
+    const close = getCloseAccountInstruction({
+      account: shopperUsdcAta, destination: merchantAddr, owner: createNoopSigner(shopperAddr),
+    });
+    const tx = await buildRawTx([cuIx(), transferIx(), close, memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:CLOSE_ACCOUNT_TARGET");
+  });
+
+  it("accepts CloseAccount whose destination and owner are both the shopper (wSOL unwrap)", async () => {
+    const close = getCloseAccountInstruction({
+      account: shopperUsdcAta, destination: shopperAddr, owner: createNoopSigner(shopperAddr),
+    });
+    const tx = await buildRawTx([cuIx(), transferIx(), close, memoIx()]);
+    await expect(runInspect(tx)).resolves.toBeUndefined();
+  });
+
+  it("rejects a transaction with two signers", async () => {
+    const extraSigner = createNoopSigner(referenceAddr);
+    const transfer = getTransferCheckedInstruction({
+      source: shopperUsdcAta, mint: USDC_MINT, destination: merchantUsdcAta,
+      authority: createNoopSigner(shopperAddr), amount: USDC_TARGET, decimals: 6,
+    });
+    const ix = {
+      ...transfer,
+      accounts: [...transfer.accounts, { address: referenceAddr, role: AccountRole.READONLY_SIGNER, signer: extraSigner }],
+    };
+    const tx = await buildRawTx([cuIx(), ix, memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:SIGNERS");
+  });
+
+  it("rejects a transfer with the wrong decimals (9 instead of 6)", async () => {
+    const transfer = getTransferCheckedInstruction({
+      source: shopperUsdcAta, mint: USDC_MINT, destination: merchantUsdcAta,
+      authority: createNoopSigner(shopperAddr), amount: USDC_TARGET, decimals: 9,
+    });
+    const ix = { ...transfer, accounts: [...transfer.accounts, { address: referenceAddr, role: AccountRole.READONLY }] };
+    const tx = await buildRawTx([cuIx(), ix, memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:TRANSFER_DECIMALS");
+  });
+
+  it("rejects a transfer of the wrong mint to the merchant account", async () => {
+    const fakeMint = referenceAddr;
+    const transfer = getTransferCheckedInstruction({
+      source: shopperUsdcAta, mint: fakeMint, destination: merchantUsdcAta,
+      authority: createNoopSigner(shopperAddr), amount: USDC_TARGET, decimals: 6,
+    });
+    const ix = { ...transfer, accounts: [...transfer.accounts, { address: referenceAddr, role: AccountRole.READONLY }] };
+    const tx = await buildRawTx([cuIx(), ix, memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:TRANSFER_MINT");
+  });
+
+  it("rejects two merchant transfers (double charge)", async () => {
+    const tx = await buildRawTx([cuIx(), transferIx(), transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:MERCHANT_TRANSFERS:2");
+  });
+
+  it("rejects a fee payer that is not the shopper", async () => {
+    const msg = pipe(
+      createTransactionMessage({ version: 0 }),
+      (m) => setTransactionMessageFeePayer(merchantAddr, m),
+      (m) => setTransactionMessageLifetimeUsingBlockhash({ blockhash: BLOCKHASH, lastValidBlockHeight: LAST_VALID_BH }, m),
+      (m) => appendTransactionMessageInstructions([cuIx(), transferIx(), memoIx()], m),
+    );
+    expect(await why(runInspect(compileTransaction(msg)))).toBe("UNSAFE_TX:FEE_PAYER");
+  });
+
+  // ── System program / CU price / top-level token moves (audit S-1..S-4) ──────
+  it("accepts the SOL wrap step: shopper → shopper's own wSOL account", async () => {
+    const [wsolAta] = await findAssociatedTokenPda({
+      owner: shopperAddr, mint: address("So11111111111111111111111111111111111111112"), tokenProgram: TOKEN_PROGRAM_ADDRESS,
+    });
+    const wrap = getTransferSolInstruction({ source: createNoopSigner(shopperAddr), destination: wsolAta, amount: 1_000_000n });
+    const tx = await buildRawTx([cuIx(), wrap, transferIx(), memoIx()]);
+    await expect(runInspect(tx)).resolves.toBeUndefined();
+  });
+
+  it("rejects a SOL transfer from the shopper to anyone else", async () => {
+    const drain = getTransferSolInstruction({ source: createNoopSigner(shopperAddr), destination: merchantAddr, amount: 1_000_000n });
+    const tx = await buildRawTx([cuIx(), drain, transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:SYSTEM_TRANSFER_TARGET");
+  });
+
+  it("rejects System CreateAccount and Assign", async () => {
+    const create = getCreateAccountInstruction({
+      payer: createNoopSigner(shopperAddr), newAccount: createNoopSigner(referenceAddr),
+      lamports: 1n, space: 0n, programAddress: merchantAddr,
+    });
+    // CreateAccount needs a second signer, which the SIGNERS rule already rejects; either way it never passes.
+    expect(await why(runInspect(await buildRawTx([cuIx(), create, transferIx(), memoIx()])))).toMatch(/^UNSAFE_TX:(SIGNERS|FORBIDDEN_SYSTEM_IX)$/);
+    const assign = getAssignInstruction({ account: createNoopSigner(shopperAddr), programAddress: merchantAddr });
+    expect(await why(runInspect(await buildRawTx([cuIx(), assign, transferIx(), memoIx()])))).toBe("UNSAFE_TX:FORBIDDEN_SYSTEM_IX");
+  });
+
+  it("rejects a compute-unit price above the cap", async () => {
+    const price = getSetComputeUnitPriceInstruction({ microLamports: 50_000_000n });
+    const tx = await buildRawTx([cuIx(), price, transferIx(), memoIx()]);
+    expect(await why(runInspect(tx))).toBe("UNSAFE_TX:CU_PRICE_TOO_HIGH");
+  });
+
+  it("accepts a compute-unit price within the cap", async () => {
+    const price = getSetComputeUnitPriceInstruction({ microLamports: 100_000n });
+    await expect(runInspect(await buildRawTx([cuIx(), price, transferIx(), memoIx()]))).resolves.toBeUndefined();
+  });
+
+  it("rejects a top-level plain Token Transfer and Burn", async () => {
+    const plain = getTransferInstruction({ source: shopperUsdcAta, destination: merchantUsdcAta, authority: createNoopSigner(shopperAddr), amount: 1n });
+    expect(await why(runInspect(await buildRawTx([cuIx(), plain, transferIx(), memoIx()])))).toBe("UNSAFE_TX:FORBIDDEN_TOKEN_IX");
+    const burn = getBurnInstruction({ account: shopperUsdcAta, mint: USDC_MINT, authority: createNoopSigner(shopperAddr), amount: 1n });
+    expect(await why(runInspect(await buildRawTx([cuIx(), burn, transferIx(), memoIx()])))).toBe("UNSAFE_TX:FORBIDDEN_TOKEN_IX");
+  });
+
+  it("rejects a top-level TransferChecked to a non-merchant account", async () => {
+    const steal = getTransferCheckedInstruction({
+      source: shopperUsdcAta, mint: USDC_MINT, destination: referenceAddr,
+      authority: createNoopSigner(shopperAddr), amount: 5n, decimals: 6,
+    });
+    expect(await why(runInspect(await buildRawTx([cuIx(), steal, transferIx(), memoIx()])))).toBe("UNSAFE_TX:TRANSFER_DESTINATION");
+  });
+
+  it("rejects creating an ATA for a stranger (rent drain)", async () => {
+    const create = getCreateAssociatedTokenIdempotentInstruction({
+      payer: createNoopSigner(shopperAddr), ata: referenceAddr, owner: merchantAddr, mint: USDC_MINT,
+    });
+    expect(await why(runInspect(await buildRawTx([cuIx(), create, transferIx(), memoIx()])))).toBe("UNSAFE_TX:ATA_CREATE_TARGET");
   });
 });

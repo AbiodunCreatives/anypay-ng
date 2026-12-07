@@ -13,6 +13,8 @@ export default defineConfig({
         "src/lib/payments/stateMachine.ts",
         "src/lib/money/**/*.ts",
         "src/lib/liquidity/**/*.ts",
+        "src/lib/checkout/flow.ts",
+        "src/lib/solanaPay/messages.ts",
       ],
       thresholds: {
         branches: 100,

@@ -3,7 +3,7 @@
  * Usage: pnpm dryrun
  * Requires: .env.local with all 6 required vars set, DRYRUN_SHOPPER set to your public address.
  */
-import "dotenv/config";
+import "./load-env";
 import { createSolanaRpc, address } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import Decimal from "decimal.js";

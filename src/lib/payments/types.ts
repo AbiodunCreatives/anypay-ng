@@ -11,7 +11,7 @@ export type Payment = {
   usdcTargetAtomic: string; // bigint as string
   rate: {
     fiatPerUsdc: string;
-    source: "coingecko:/simple/price usd-coin";
+    source: "coingecko:/simple/price usd-coin" | "demo:fixed-rate";
     lastUpdatedAt: number; // unix seconds from CoinGecko
     fetchedAt: number; // unix seconds when we fetched it
   };
@@ -24,6 +24,31 @@ export type Payment = {
   paidAttemptId?: string;
   paidSignature?: string;
   paidSlot?: string;
+  /** Set when the payment was created by a signed-in merchant (absent for the single-merchant admin flow). */
+  merchantId?: string;
+  note?: string;
+  /** Hosted demo only: shop name carried in the signed payment token. */
+  demoMerchantName?: string;
+  /** Hosted demo: merchant payout bank, carried in the signed token. */
+  bankName?: string;
+  accountLast4?: string;
+  /** unix ms when the payment was verified on-chain */
+  paidAt?: number;
+  /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */
+  payout?: PayoutRecord;
+};
+
+export type PayoutStatus = "INIT" | "PROCESSING" | "COMPLETED" | "ERROR";
+
+export type PayoutRecord = {
+  mode: "mock" | "paj";
+  orderId: string;
+  status: PayoutStatus;
+  bankName: string;
+  accountLast4: string;
+  accountName: string;
+  createdAt: number;
+  updatedAt: number;
 };
 
 export type AttemptStatus =
@@ -43,6 +68,9 @@ export type Attempt = {
   wallet: string;
   inputMint: string;
   inputDecimals: number;
+  inputSymbol?: string;
+  /** USDC target this attempt was built for (the payment target can move when the rate lock refreshes). */
+  usdcTargetAtomic?: string;
   path: "swap" | "direct-usdc";
   inAmountAtomic: string;
   quoteOutAtomic: string;
@@ -60,7 +88,6 @@ export type Attempt = {
   quoteExpiresAt: number; // unix ms
   status: AttemptStatus;
   signature?: string;
-  signedTxBase64?: string;
   error?: { code: string; detail?: string };
   createdAt: number; // unix ms
   updatedAt: number; // unix ms
@@ -78,4 +105,14 @@ export type PublicPayment = {
   rate: Payment["rate"];
   paidSignature?: string;
   paidSlot?: string;
+  note?: string;
+  paidAt?: number;
+  /** true when the merchant is paid out in naira to a bank account */
+  settlesToBank?: boolean;
+  /** true while naira payouts are simulated (PAYOUTS_MODE=mock) */
+  payoutsDemo?: boolean;
+  /** Present when the merchant is paid out in naira. `demo: true` means the payout is simulated. */
+  payout?: PublicPayout;
 };
+
+export type PublicPayout = { status: PayoutStatus; demo: boolean; bankName: string; accountLast4: string };

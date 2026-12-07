@@ -9,6 +9,12 @@ export const LIQ = {
   /** L3: A trade must have occurred within this many seconds (1 hour) */
   MAX_LAST_TRADE_AGE_SECONDS: 3_600,
 
+  /**
+   * L3 exception: CoinGecko omits last_trade_timestamp for the very deepest pools (SOL, USDC).
+   * A missing timestamp is only treated as stale below this reserve; above it the pool trades constantly.
+   */
+  DEEP_POOL_RESERVE_USD: 1_000_000,
+
   /** L5: Jupiter priceImpactPct as a decimal ratio (0.01 = 1%) */
   MAX_PRICE_IMPACT_PCT: 1.0,
 

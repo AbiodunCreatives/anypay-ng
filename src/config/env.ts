@@ -11,15 +11,21 @@ const serverSchema = z.object({
   SOLANA_CLUSTER: z.enum(["mainnet", "devnet", "localnet"]).default("mainnet"),
   USDC_MINT: z.string().optional(),
   MERCHANT_WALLET: z.string().min(32),
-  MERCHANT_NAME: z.string().default("Hanga Frames"),
+  MERCHANT_NAME: z.string().default("AnyPay Demo Shop"),
   MERCHANT_DEFAULT_CURRENCY: z.string().default("ngn"),
   MERCHANT_ADMIN_TOKEN: z.string().min(16),
   APP_ORIGIN: z.string().url().default("http://localhost:3000"),
   PAYMENTS_MODE: z.enum(["live", "fixture"]).default("live"),
+  PAYOUTS_MODE: z.enum(["mock", "paj"]).default("mock"), // mock = simulated naira payouts, labelled Demo in the UI
   PAYMENTS_STORE: z.enum(["memory", "file", "redis"]).default("file"),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   DRYRUN_SHOPPER: z.string().optional(),
+  /** "1" = hosted UI demo: fixed naira rate, no CoinGecko/Jupiter/RPC calls. Never for real money. */
+  DEMO_PRICING: z.enum(["0", "1"]).default("0"),
+  /** "1" = hosted demo: code 123456 works for any email, state lives in signed cookies/URL tokens. */
+  DEMO_AUTH: z.enum(["0", "1"]).default("0"),
+  DEMO_HMAC_SECRET: z.string().min(16).optional(),
   OWNER_EMAIL: z.string().email().optional(),
 });
 

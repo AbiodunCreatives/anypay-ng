@@ -12,10 +12,11 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // wallet adapters need eval
+              // No wallet adapter in the page any more, so no eval in production (Next dev mode still needs it).
+              `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "production" ? "" : " 'unsafe-eval'"}`,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: https://coin-images.coingecko.com https://assets.geckoterminal.com",
-              "connect-src 'self' https://api.mainnet-beta.solana.com https://api.devnet.solana.com",
+              "connect-src 'self'", // the browser never talks to Solana RPC; the server does
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",

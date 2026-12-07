@@ -1,15 +1,41 @@
 import Link from "next/link";
+import p from "./page.module.css";
+import { SiteNav } from "@/components/SiteNav";
 
+/**
+ * Hero photograph: generated for AnyPay (a Nigerian gadget shop, merchant showing a QR on a phone).
+ * No stock licence. Photographic, no type or brand marks in the frame.
+ */
 export default function HomePage() {
   return (
-    <main style={{ maxWidth: 480, margin: "80px auto", padding: "0 16px", textAlign: "center" }}>
-      <h1 style={{ fontSize: 32, fontWeight: 800, marginBottom: 12 }}>AnyPay</h1>
-      <p style={{ color: "#6b7280", marginBottom: 32, fontSize: 16 }}>
-        Pay with any Solana token. Merchants price in naira. Shoppers pay with what they hold.
-      </p>
-      <Link href="/merchant/new" style={{ display: "inline-block", padding: "12px 28px", background: "#111827", color: "#fff", borderRadius: 8, fontWeight: 600, textDecoration: "none", fontSize: 15 }}>
-        Create a payment link →
-      </Link>
-    </main>
+    <div className={p.shell}>
+      <SiteNav />
+      <main id="main" className={p.hero}>
+        <picture>
+          <source
+            type="image/webp"
+            srcSet="/images/hero-shop-800.webp 800w, /images/hero-shop-1280.webp 1280w, /images/hero-shop-1920.webp 1920w"
+            sizes="100vw"
+          />
+          <img
+            className={p.bg}
+            src="/images/hero-shop.jpg"
+            alt="A shopkeeper in a Nigerian gadget shop shows a customer a payment QR code on her phone."
+            width={1280}
+            height={720}
+            fetchPriority="high"
+            decoding="async"
+          />
+        </picture>
+        <div className={p.content}>
+          <h1 className={p.h1}>Price in naira.<br />Get naira in your bank.</h1>
+          <p className={p.lead}>Your customer pays with any Solana token, in one scan.</p>
+          <div className={p.cta}>
+            <Link href="/merchant/signup" className={p.btnPrimary}>Get started</Link>
+            <Link href="/how-it-works" className={p.btnOutline}>How it works</Link>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

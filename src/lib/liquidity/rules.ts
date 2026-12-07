@@ -82,8 +82,9 @@ export function evaluateTokenPreQuote(
     if (nowSeconds - lastTrade > LIQ.MAX_LAST_TRADE_AGE_SECONDS) {
       stops.push("STALE_TRADES");
     }
-  } else {
-    // No trade timestamp = treat as stale
+  } else if (reserve.lt(LIQ.DEEP_POOL_RESERVE_USD)) {
+    // No trade timestamp on a pool that is not deep = treat as stale.
+    // (CoinGecko omits the timestamp for SOL/USDC-scale pools, which must stay payable.)
     stops.push("STALE_TRADES");
   }
 

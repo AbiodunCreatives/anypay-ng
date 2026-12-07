@@ -87,9 +87,9 @@ describe("getFiatRate", () => {
     expect(result.lastUpdatedAt).toBe(freshNow);
   });
 
-  it("accepts a rate even when last_updated_at is old (stablecoin — CoinGecko rarely bumps it)", async () => {
-    // CoinGecko doesn't update last_updated_at frequently for stablecoins like USDC.
-    // The freshness check now uses fetchedAt (our clock), not CoinGecko's lastUpdatedAt.
+  it("accepts an old last_updated_at (USDC barely moves); freshness is judged by our fetch time", async () => {
+    const { clearCache } = await import("@/lib/coingecko/cache");
+    clearCache();
     server.use(
       http.get(`${CG_BASE}/simple/price`, () =>
         HttpResponse.json({
@@ -105,19 +105,12 @@ describe("getFiatRate", () => {
     expect(result.fiatPerUsdc.toString()).toBe("1363.32");
   });
 
-  it("throws RATE_STALE when our own cached fetchedAt is old", async () => {
+  it("throws RATE_STALE when a cached rate was fetched more than 10 minutes ago", async () => {
     const { clearCache, setCached } = await import("@/lib/coingecko/cache");
-    const { default: Decimal } = await import("decimal.js");
+    const Decimal = (await import("decimal.js")).default;
     clearCache();
-
-    // Manually seed the cache with a fetchedAt that is > RATE_STALE_SECONDS ago
-    const staleRate = {
-      fiatPerUsdc: new Decimal("1363.32"),
-      lastUpdatedAt: Math.floor(Date.now() / 1000) - 700,
-      fetchedAt: Math.floor(Date.now() / 1000) - 700, // our fetch was 700s ago
-    };
-    setCached("fiat-rate:ngn", staleRate, 999_999); // long TTL so it stays in cache
-
+    const now = Math.floor(Date.now() / 1000);
+    setCached("fiat-rate:ngn", { fiatPerUsdc: new Decimal("1363.32"), lastUpdatedAt: now - 700, fetchedAt: now - 601 }, 60_000);
     const { getFiatRate } = await getClient();
     await expect(getFiatRate("ngn")).rejects.toThrow("RATE_STALE");
   });
