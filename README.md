@@ -1,11 +1,11 @@
-# AnyPay — Pay with any Solana token
+# Rempa — Pay with any Solana token
 
 **Merchants price in naira. Shoppers pay with any liquid Solana token. The merchant receives the exact USDC amount.**
 
 Built for the **Long Tail — CoinGecko API × Superteam Consumer Apps** hackathon (Consumer Apps track).
 Built from scratch during the hackathon (from 1 Dec 2026), solo, by [@bioduncrypt_](https://x.com/bioduncrypt_).
 
-Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
+Live demo: [rempa.app](https://rempa.app) · Demo video: _[video URL here]_
 
 ## What it does
 

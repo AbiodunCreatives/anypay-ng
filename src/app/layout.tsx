@@ -5,7 +5,7 @@ import "./globals.css";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
 export const metadata: Metadata = {
-  title: { default: "AnyPay: accept any crypto, get naira", template: "%s · AnyPay" },
+  title: { default: "Rempa: accept any crypto, get naira", template: "%s · Rempa" },
   description: "Merchants price in naira. Shoppers pay with any liquid Solana token. Powered by CoinGecko and Jupiter.",
 };
 
