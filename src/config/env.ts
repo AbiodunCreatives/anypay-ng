@@ -30,6 +30,8 @@ const serverSchema = z.object({
   /** "1" = hosted demo: code 123456 works for any email, state lives in signed cookies/URL tokens. */
   DEMO_AUTH: z.enum(["0", "1"]).default("0"),
   DEMO_HMAC_SECRET: z.string().min(16).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM: z.string().default("Rempa <noreply@rempa.app>"),
   OWNER_EMAIL: z.string().email().optional(),
 });
 
