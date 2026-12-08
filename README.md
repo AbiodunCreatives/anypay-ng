@@ -1,4 +1,4 @@
-# AnyPay — Pay with any Solana token
+# Rempa — Pay with any Solana token
 
 **Merchants price in naira. Shoppers pay with any liquid Solana token. The merchant receives the exact USDC amount.**
 
@@ -63,7 +63,7 @@ Replace with real-run screenshots (and a real wallet scan) before submitting.
 
 ```bash
 git clone https://github.com/AbiodunCreatives/anypay-ng
-cd anypay-ng
+cd rempa
 pnpm install
 ```
 

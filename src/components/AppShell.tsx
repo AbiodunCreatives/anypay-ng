@@ -17,9 +17,9 @@ export function AppShell({
   return (
     <div className={s.page}>
       <header className={s.header}>
-        <Link href="/" className={s.logo} aria-label="AnyPay home">
-          <span className={s.logoMark} aria-hidden>A</span>
-          AnyPay
+        <Link href="/" className={s.logo} aria-label="Rempa home">
+          <span className={s.logoMark} aria-hidden>R</span>
+          Rempa
         </Link>
         {right ?? (cluster ? <NetworkBanner cluster={cluster} /> : null)}
       </header>

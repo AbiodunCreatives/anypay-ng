@@ -3,7 +3,7 @@ import p from "./page.module.css";
 import { SiteNav } from "@/components/SiteNav";
 
 /**
- * Hero photograph: generated for AnyPay (a Nigerian gadget shop, merchant showing a QR on a phone).
+ * Hero photograph: generated for Rempa (a Nigerian gadget shop, merchant showing a QR on a phone).
  * No stock licence. Photographic, no type or brand marks in the frame.
  */
 export default function HomePage() {

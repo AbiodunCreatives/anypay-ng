@@ -47,7 +47,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ paym
   if (!parseToken(request)) return fail("INVALID_MINT");
   const rl = checkRateLimit(`sp-get:${getClientIp(request)}`, 60);
   if (!rl.ok) return fail("RATE_LIMITED", rl.retryAfterSeconds);
-  return json({ label: env.MERCHANT_NAME, icon: `${env.APP_ORIGIN.replace(/\/$/, "")}/anypay-icon.png` });
+  return json({ label: env.MERCHANT_NAME, icon: `${env.APP_ORIGIN.replace(/\/$/, "")}/rempa-icon.png` });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ paymentId: string }> }) {

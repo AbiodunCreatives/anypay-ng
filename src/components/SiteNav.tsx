@@ -17,8 +17,8 @@ export function SiteNav() {
   return (
     <>
       <header className={n.header}>
-        <Link href="/" className={n.logo} aria-label="AnyPay home" onClick={() => setOpen(false)}>
-          <span className={n.mark}>A</span>AnyPay
+        <Link href="/" className={n.logo} aria-label="Rempa home" onClick={() => setOpen(false)}>
+          <span className={n.mark}>R</span>Rempa
         </Link>
         <nav className={n.links} aria-label="Primary">
           {LINKS.map((l) => (

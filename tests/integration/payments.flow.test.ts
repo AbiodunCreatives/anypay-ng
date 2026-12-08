@@ -222,7 +222,7 @@ describe("solana-pay GET", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     const body = await res.json() as { label: string; icon: string };
     expect(body.label).toBe("Test Merchant");
-    expect(body.icon).toMatch(/^https?:\/\/.+\/anypay-icon\.png$/);
+    expect(body.icon).toMatch(/^https?:\/\/.+\/rempa-icon\.png$/);
   });
 
   it("400 with a wallet-readable message for a bad payment id or token; OPTIONS preflight is 204 with CORS", async () => {

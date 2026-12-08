@@ -11,12 +11,16 @@ const serverSchema = z.object({
   SOLANA_CLUSTER: z.enum(["mainnet", "devnet", "localnet"]).default("mainnet"),
   USDC_MINT: z.string().optional(),
   MERCHANT_WALLET: z.string().min(32),
-  MERCHANT_NAME: z.string().default("AnyPay Demo Shop"),
+  MERCHANT_NAME: z.string().default("Rempa Demo Shop"),
   MERCHANT_DEFAULT_CURRENCY: z.string().default("ngn"),
   MERCHANT_ADMIN_TOKEN: z.string().min(16),
   APP_ORIGIN: z.string().url().default("http://localhost:3000"),
   PAYMENTS_MODE: z.enum(["live", "fixture"]).default("live"),
   PAYOUTS_MODE: z.enum(["mock", "paj"]).default("mock"), // mock = simulated naira payouts, labelled Demo in the UI
+  PAJ_API_KEY: z.string().min(1).optional(),
+  PAJ_WEBHOOK_SECRET: z.string().min(16).optional(),
+  PAJ_BASE_URL: z.string().url().default("https://api.paj.cash/pub/v2"),
+  PAJ_USDC_MINT: z.string().optional(), // defaults to env.USDC_MINT at runtime
   PAYMENTS_STORE: z.enum(["memory", "file", "redis"]).default("file"),
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
