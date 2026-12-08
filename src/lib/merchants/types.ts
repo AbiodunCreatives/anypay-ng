@@ -8,6 +8,8 @@ export type Merchant = {
   bankName?: string;
   accountNumber?: string;
   accountName?: string;
+  /** Permanent PAJ deposit address for this bank account. USDC sent here → naira paid to bank automatically. */
+  pajDepositAddress?: string;
   createdAt: number;
 };
 

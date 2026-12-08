@@ -169,11 +169,34 @@ export function sessionCookie(token: string, clear = false): string {
 
 export async function saveBank(merchant: Merchant, input: { bankCode: string; accountNumber: string }): Promise<Merchant> {
   const payouts = getPayouts();
-  const [banks, resolved] = await Promise.all([payouts.getBanks(), payouts.resolveAccount(input)]);
-  if (!resolved.ok) throw new Error(`ACCOUNT_${resolved.code}`);
+  const banks = await payouts.getBanks();
   const bank = banks.find((b) => b.code === input.bankCode);
   if (!bank) throw new Error("ACCOUNT_INVALID");
-  const updated: Merchant = { ...merchant, bankCode: bank.code, bankName: bank.name, accountNumber: input.accountNumber, accountName: resolved.accountName };
+
+  // In PAJ mode, registerBankAccount confirms the account AND returns a permanent deposit address.
+  // In mock mode it falls back to resolveAccount (same behaviour, fake address).
+  let accountName: string;
+  let pajDepositAddress: string | undefined;
+
+  if (payouts.registerBankAccount) {
+    const r = await payouts.registerBankAccount(input);
+    if (!r.ok) throw new Error(`ACCOUNT_${r.code}`);
+    accountName = r.accountName;
+    pajDepositAddress = r.depositAddress === "DEMO-NO-REAL-ADDRESS" ? undefined : r.depositAddress;
+  } else {
+    const r = await payouts.resolveAccount(input);
+    if (!r.ok) throw new Error(`ACCOUNT_${r.code}`);
+    accountName = r.accountName;
+  }
+
+  const updated: Merchant = {
+    ...merchant,
+    bankCode: bank.code,
+    bankName: bank.name,
+    accountNumber: input.accountNumber,
+    accountName,
+    ...(pajDepositAddress ? { pajDepositAddress } : {}),
+  };
   if (isHostedDemo()) {
     await setDemoCookie("anypay_session", signMerchant(updated));
     return updated;

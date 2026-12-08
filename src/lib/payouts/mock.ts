@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PayoutStatus } from "@/lib/payments/types";
 import { DEMO_BANKS } from "./banks";
-import type { PayoutsProvider, ResolveResult, OfframpOrderInput, OfframpOrder, WebhookEvent } from "./types";
+import type { PayoutsProvider, ResolveResult, RegisterResult, OfframpOrderInput, OfframpOrder, WebhookEvent } from "./types";
 
 const DEMO_NAMES = [
   "ADEBAYO GADGETS LTD", "FUNKE ADEYEMI", "OLUWASEUN BAKARE", "MAMA PUT KITCHEN ENTERPRISES",
@@ -38,8 +38,14 @@ export class MockPayouts implements PayoutsProvider {
   async getBanks() { return DEMO_BANKS; }
 
   async resolveAccount(input: { bankCode: string; accountNumber: string }): Promise<ResolveResult> {
-    await new Promise((r) => setTimeout(r, 450)); // feels like a real lookup
+    await new Promise((r) => setTimeout(r, 450));
     return mockResolve(input.bankCode, input.accountNumber);
+  }
+
+  async registerBankAccount(input: { bankCode: string; accountNumber: string }): Promise<RegisterResult> {
+    const r = mockResolve(input.bankCode, input.accountNumber);
+    if (!r.ok) return r;
+    return { ok: true, accountName: r.accountName, depositAddress: "DEMO-NO-REAL-ADDRESS" };
   }
 
   async createOfframpOrder(input: OfframpOrderInput): Promise<OfframpOrder> {

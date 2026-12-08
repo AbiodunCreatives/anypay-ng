@@ -17,19 +17,19 @@ export async function POST(req: Request) {
 
   const rawBody = await req.text();
   const signature = req.headers.get("x-paj-signature");
+  const timestamp = req.headers.get("x-paj-timestamp");
 
-  let event: { orderId: string; status: import("@/lib/payments/types").PayoutStatus };
+  let event: { orderId: string; status: import("@/lib/payments/types").PayoutStatus; referenceId?: string };
   try {
-    event = getPayouts().parseWebhook(rawBody, signature);
+    event = getPayouts().parseWebhook(rawBody, signature, timestamp);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
     const status = msg.includes("SIGNATURE") ? 401 : 400;
     return Response.json({ ok: false, error: msg }, { status });
   }
 
-  // PAJ puts our payment ID in referenceId; find the matching payment
-  const payload = JSON.parse(rawBody) as { orderId: string; referenceId?: string };
-  const paymentId = payload.referenceId;
+  // Use referenceId from the parsed webhook event (= our payment ID)
+  const paymentId = event.referenceId;
   if (!paymentId) return Response.json({ ok: true, note: "no referenceId, ignored" });
 
   const store = await getStore();
