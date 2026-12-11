@@ -6,7 +6,7 @@ import type { PublicMerchant } from "@/lib/merchants/types";
 import type { PaymentRowData } from "@/lib/merchants/summary";
 
 export type Summary = {
-  merchant: PublicMerchant; demo: boolean; demoPayouts: boolean;
+  merchant: PublicMerchant;
   payments: PaymentRowData[]; receivedToday: number; countToday: number; inTransit: number; needsAttention: number;
 };
 

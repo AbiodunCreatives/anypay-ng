@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import m from "@/components/merchant/merchant.module.css";
-import { MerchantFrame, DemoBadge } from "@/components/merchant/MerchantFrame";
+import { MerchantFrame } from "@/components/merchant/MerchantFrame";
 import { PaymentList } from "@/components/merchant/PaymentList";
 import { Icon } from "@/components/Icon";
 import { useSummary } from "@/components/merchant/useSummary";
@@ -44,16 +44,18 @@ function StaticQrSection({ slug, businessName }: { slug: string; businessName: s
       {open && (
         <div style={{ padding: "0 20px 20px", display: "flex", flexDirection: "column", gap: 14, borderTop: "1px solid var(--border)" }}>
           <p className={m.small} style={{ paddingTop: 14 }}>
-            Share this QR or link once — buyers enter their own amount. No new link needed per sale.
+            Print or share this once. Buyers scan it with their <b>phone camera</b> (not a wallet scanner), type the
+            amount, then pay from Phantom or Solflare on the next screen. No new link needed per sale.
           </p>
 
           {/* QR image */}
           <div style={{ display: "flex", justifyContent: "center", padding: "12px 0" }}>
             {qrSrc
-              ? <img src={qrSrc} alt={`QR code to pay ${businessName}`} width={200} height={200} style={{ borderRadius: 12 }} />
+              ? <img src={qrSrc} alt={`Phone-camera QR code to open ${businessName}'s pay page`} width={200} height={200} style={{ borderRadius: 12 }} />
               : <span className={m.spin} aria-label="Generating QR…" />
             }
           </div>
+          <p className={m.small} style={{ textAlign: "center", marginTop: -6 }}>Scan with your phone camera</p>
 
           {/* Copy link */}
           <div style={{ display: "flex", gap: 8 }}>
@@ -98,7 +100,6 @@ export default function DashboardPage() {
         <span className={m.avatar} aria-hidden>{initialsOf(merchant.businessName)}</span>
         <div><div className={m.welcomeSmall}>Welcome back</div><div className={m.welcomeName}>{merchant.businessName}</div></div>
       </header>
-      {data.demo && <DemoBadge text={data.demoPayouts ? "Demo mode: payouts are simulated" : "Demo mode"} />}
 
       <section className={m.gradCard} aria-label="Received today">
         <div className={m.gradTop}>

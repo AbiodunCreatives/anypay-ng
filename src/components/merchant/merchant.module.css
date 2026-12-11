@@ -19,11 +19,6 @@
 .welcomeSmall { font-size: 13px; color: var(--text3); line-height: 1.2; }
 .welcomeName { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
 
-.demo {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 650;
-  background: #fff4d6; color: #7a4a00; align-self: flex-start;
-}
-.demoDot { width: 6px; height: 6px; border-radius: 50%; background: #e0920a; }
 
 /* floating nav */
 .nav {
@@ -220,8 +215,7 @@ a.row:hover { background: var(--surface2); }
 
 .onlyPrint { display: none; }
 @media print {
-  .nav, .topbar, .noPrint, .demo { display: none !important; }
-  .onlyPrint { display: block; }
+  .nav, .topbar, .noPrint,   .onlyPrint { display: block; }
   .frame { padding: 0; max-width: none; }
 }
 

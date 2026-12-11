@@ -1,19 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
-
-/** Verifies the admin token using timing-safe comparison */
-export function verifyAdminToken(provided: string | null): boolean {
-  const expected = process.env.MERCHANT_ADMIN_TOKEN;
-  if (!expected || !provided) return false;
-  try {
-    const a = Buffer.from(provided, "utf8");
-    const b = Buffer.from(expected, "utf8");
-    if (a.length !== b.length) return false;
-    return timingSafeEqual(a, b);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Browser-sent cross-site POSTs carry an Origin header. Reject any whose host is not this deployment
  * (the Host header or APP_ORIGIN). Requests without Origin (curl, server-to-server, tests) pass; they
@@ -37,4 +21,4 @@ export function errorResponse(code: string, detail?: string, status = 400): Resp
 }
 
 /** Payment ID format: nanoid(22) = URL-safe base64 chars only */
-export const PAYMENT_ID_RE = /^(?:[A-Za-z0-9_-]{22}|d\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{22})$/;
+export const PAYMENT_ID_RE = /^[A-Za-z0-9_-]{22}$/;

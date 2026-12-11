@@ -6,12 +6,15 @@
 const ERROR_COPY: Record<string, string> = {
   // merchant side
   BANK_REQUIRED: "Add your bank account first, so we know where to send your naira.",
-  NO_ACCOUNT: "No account with that email or number. Create one instead.",
-  DEMO_PRICING: "Demo: live token prices need API keys, so this demo can't quote tokens yet. Everything else you see is the real flow.",
+  NO_ACCOUNT: "No account with that email. Create one instead.",
+  EMAIL_ONLY: "Sign-in codes go by email for now. Enter your email address.",
+  EMAIL_NOT_CONFIGURED: "We can't send sign-in codes right now. Please try again later.",
+  EMAIL_SEND_FAILED: "We couldn't send your code just now. Try again in a minute.",
+  NOT_FOUND: "We couldn't find this shop. Check the link and try again.",
   UNAUTHORIZED: "Please sign in again.",
   CODE_WRONG: "That code isn't right. Check it and try again.",
   CODE_EXPIRED: "That code has expired. Go back and ask for a new one.",
-  INVALID_CONTACT: "Enter a valid email or a Nigerian phone number, like 0803 123 4567.",
+  INVALID_CONTACT: "Enter a valid email address, like you@shop.com.",
   INVALID_BUSINESS_NAME: "Enter your business name (2 to 60 characters).",
   ACCOUNT_NOT_FOUND: "We couldn't find that account. Check the bank and the 10 digits.",
   ACCOUNT_UNAVAILABLE: "We couldn't check that account right now. Try again in a moment.",
@@ -46,13 +49,15 @@ const ERROR_COPY: Record<string, string> = {
   // merchant form
   INVALID_INPUT: "Enter a valid amount.",
   AMOUNT_INVALID: "Enter a valid amount.",
-  AMOUNT_TOO_LARGE: "That amount is above the demo limit. Try a smaller amount.",
+  AMOUNT_TOO_LARGE: "That amount is above the per-payment limit. Try a smaller amount.",
   AMOUNT_TOO_SMALL: "That amount is too small. Try a larger amount.",
   CURRENCY_NOT_ALLOWED: "That currency isn't supported yet.",
   CURRENCY_NOT_SUPPORTED: "That currency isn't supported yet.",
   IDEMPOTENCY_KEY_REUSED: "That request was already used with a different amount. Try again.",
   RATE_STALE: "The exchange rate is out of date right now. Try again in a minute.",
-  MERCHANT_NOT_READY: "The merchant wallet isn't set up to receive USDC yet.",
+  MERCHANT_NOT_READY: "This shop hasn't finished setting up its bank account yet.",
+  PAYOUT_UNAVAILABLE: "We couldn't set up the shop's naira payout just now. Nothing was charged. Try again in a minute.",
+  PAYOUT_ORDER_PENDING: "Getting this payment ready. Scan again in a few seconds.",
 };
 
 export const GENERIC_ERROR = "Something went wrong. Nothing was sent. Please try again.";

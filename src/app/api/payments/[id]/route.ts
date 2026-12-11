@@ -3,7 +3,6 @@ import { getStore } from "@/lib/payments/store";
 import { toPublicPayment } from "@/lib/payments/service";
 import { errorResponse, PAYMENT_ID_RE } from "@/lib/security/headers";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
-import { env } from "@/config/env";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,6 +16,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   return Response.json({
     payment: toPublicPayment(payment),
-    merchantName: env.MERCHANT_NAME,
+    merchantName: payment.merchantName ?? null,
   });
 }

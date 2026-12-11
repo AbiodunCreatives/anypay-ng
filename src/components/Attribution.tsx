@@ -5,7 +5,7 @@ export function Attribution({ className }: { className?: string }) {
   return (
     <p className={`${s.attribution} ${className ?? ""}`}>
       <a
-        href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral"
+        href="https://www.coingecko.com/en/api?utm_source=rempa&utm_medium=referral"
         target="_blank"
         rel="noopener noreferrer"
       >

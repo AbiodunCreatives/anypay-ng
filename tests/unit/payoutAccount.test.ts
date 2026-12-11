@@ -1,7 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { accountFieldState, cleanAccountNumber, maskAccount } from "@/lib/payouts/accountInput";
-import { mockResolve, mockAccountName, mockStatusAt, MOCK_COMPLETE_MS, MOCK_PROCESSING_MS } from "@/lib/payouts/mock";
-import { DEMO_BANKS, searchBanks } from "@/lib/payouts/banks";
+import { searchBanks } from "@/lib/payouts/banks";
+import { mapPajStatus } from "@/lib/payouts/paj";
+
+// Test-only bank list (production banks come from PAJ GET /bank).
+const BANKS = [
+  { code: "044", name: "Access Bank" }, { code: "058", name: "Guaranty Trust Bank" }, { code: "057", name: "Zenith Bank" },
+  { code: "035", name: "Wema Bank" }, { code: "50211", name: "Kuda Microfinance Bank" },
+];
 import { parseContact, validBusinessName, initialsOf } from "@/lib/merchants/contact";
 
 describe("account number field states", () => {
@@ -28,32 +34,22 @@ describe("account number field states", () => {
   });
 });
 
-describe("demo PAJ account resolve", () => {
-  const gtb = "058";
-  it("resolves a normal account to a stable name", () => {
-    const r = mockResolve(gtb, "0123454821");
-    expect(r).toEqual({ ok: true, accountName: mockAccountName("0123454821") });
-    expect(mockResolve(gtb, "0123454821")).toEqual(r);
-  });
-  it("…0000 is not found, …9999 is unavailable, bad bank or digits are invalid", () => {
-    expect(mockResolve(gtb, "1234560000")).toEqual({ ok: false, code: "NOT_FOUND" });
-    expect(mockResolve(gtb, "1234569999")).toEqual({ ok: false, code: "UNAVAILABLE" });
-    expect(mockResolve("000", "1234567890")).toEqual({ ok: false, code: "INVALID" });
-    expect(mockResolve(gtb, "12345")).toEqual({ ok: false, code: "INVALID" });
-  });
-  it("mock payout status moves INIT -> PROCESSING -> COMPLETED with time", () => {
-    expect(mockStatusAt(1000, 1000)).toBe("INIT");
-    expect(mockStatusAt(1000, 1000 + MOCK_PROCESSING_MS)).toBe("PROCESSING");
-    expect(mockStatusAt(1000, 1000 + MOCK_COMPLETE_MS)).toBe("COMPLETED");
+describe("PAJ status mapping", () => {
+  it("maps PAJ statuses onto INIT / PROCESSING / COMPLETED / ERROR", () => {
+    expect(mapPajStatus("INIT")).toBe("INIT");
+    expect(mapPajStatus("PAID")).toBe("PROCESSING");
+    expect(mapPajStatus("PROCESSING")).toBe("PROCESSING");
+    expect(mapPajStatus("COMPLETED")).toBe("COMPLETED");
+    expect(mapPajStatus("ERROR")).toBe("ERROR");
   });
 });
 
 describe("bank search + contact validation", () => {
   it("searches by name, prefix matches first", () => {
-    expect(searchBanks(DEMO_BANKS, "")).toHaveLength(DEMO_BANKS.length);
-    expect(searchBanks(DEMO_BANKS, "zen")[0].name).toBe("Zenith Bank");
-    expect(searchBanks(DEMO_BANKS, "bank")[0].name.toLowerCase().startsWith("bank")).toBe(false);
-    expect(searchBanks(DEMO_BANKS, "nothing-here")).toEqual([]);
+    expect(searchBanks(BANKS, "")).toHaveLength(BANKS.length);
+    expect(searchBanks(BANKS, "zen")[0].name).toBe("Zenith Bank");
+    expect(searchBanks(BANKS, "bank")[0].name.toLowerCase().startsWith("bank")).toBe(false);
+    expect(searchBanks(BANKS, "nothing-here")).toEqual([]);
   });
   it("accepts emails and Nigerian numbers, normalised", () => {
     expect(parseContact(" Ade@Shop.com ")).toEqual({ kind: "email", value: "ade@shop.com" });

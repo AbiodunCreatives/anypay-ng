@@ -36,6 +36,9 @@ const WALLET_MESSAGES: Record<string, { status: number; message: string }> = {
   SIMULATION_FAILED: { status: 502, message: "We couldn't prepare this payment just now. Nothing was charged. Scan again or pick another token." },
   SIMULATION_DELTA_SHORT: { status: 502, message: "We couldn't prepare this payment just now. Nothing was charged. Scan again or pick another token." },
   UNSAFE_TX: { status: 502, message: "We stopped this payment because it didn't pass our safety checks. Nothing was charged." },
+  MERCHANT_NOT_READY: { status: 409, message: "This shop hasn't finished setting up payouts yet. Nothing was charged." },
+  PAYOUT_UNAVAILABLE: { status: 503, message: "We couldn't set up the shop's naira payout just now. Nothing was charged. Scan again in a minute." },
+  PAYOUT_ORDER_PENDING: { status: 409, message: "Getting this payment ready. Scan again in a few seconds." },
 };
 
 const FALLBACK = { status: 500, message: "We couldn't prepare this payment. Nothing was charged. Please try again." };

@@ -14,6 +14,8 @@ export interface PaymentStore {
   getKV<T>(key: string): Promise<T | null>;
   setKV<T>(key: string, value: T, ttlSeconds?: number): Promise<void>;
   delKV(key: string): Promise<void>;
+  /** Atomic set-if-absent. Returns true when this call created the key. */
+  setKVIfAbsent<T>(key: string, value: T, ttlSeconds: number): Promise<boolean>;
 
   /**
    * Acquire a mutex lock for a payment to prevent concurrent state transitions.

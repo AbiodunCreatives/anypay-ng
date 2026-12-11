@@ -14,10 +14,8 @@
     "test:e2e": "playwright test",
     "dryrun": "tsx --conditions=react-server scripts/dryrun-mainnet.ts",
     "dryrun:scan": "tsx --conditions=react-server scripts/dryrun-scan.ts",
-    "localnet": "tsx scripts/setup-localnet.ts",
     "secrets": "bash .kiro/skills/pay-any-token-checkout/scripts/check-secrets.sh",
-    "preflight": "bash .kiro/skills/pay-any-token-checkout/scripts/preflight.sh",
-    "create-ata": "node scripts/create-ata.js"
+    "preflight": "bash .kiro/skills/pay-any-token-checkout/scripts/preflight.sh"
   },
   "dependencies": {
     "@solana-program/compute-budget": "0.20.0",

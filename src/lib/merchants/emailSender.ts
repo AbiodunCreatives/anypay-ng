@@ -1,24 +1,23 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import type { CodeSender } from "./service";
 
 /**
  * Real OTP sender via Resend (https://resend.com).
- * Set RESEND_API_KEY in env to activate. RESEND_FROM defaults to "Rempa <noreply@rempa.app>".
- * Falls back to mockCodeSender if RESEND_API_KEY is not set.
+ * Needs RESEND_API_KEY and a RESEND_FROM address on a domain verified in Resend.
+ * Without a key, sending fails with EMAIL_NOT_CONFIGURED (there is no fixed or fallback code).
  */
 export function makeEmailSender(): CodeSender {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESEND_FROM ?? "Rempa <noreply@rempa.app>";
 
   if (!apiKey) {
-    // No key — return mock so the app still starts; the UI will show the demo hint
-    return { demo: true, async send() { return { code: "123456" }; } };
+    return { async send() { console.error("[auth] RESEND_API_KEY is not set: sign-in codes can't be sent"); throw new Error("EMAIL_NOT_CONFIGURED"); } };
   }
 
   return {
-    demo: false,
     async send(contact: string): Promise<{ code: string }> {
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const code = String(randomInt(100000, 1000000));
 
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -43,7 +42,8 @@ export function makeEmailSender(): CodeSender {
 
       if (!res.ok) {
         const text = await res.text().catch(() => res.statusText);
-        throw new Error(`EMAIL_SEND_FAILED: ${text}`);
+        console.error("[auth] Resend rejected the sign-in email", res.status, text.slice(0, 300));
+        throw new Error("EMAIL_SEND_FAILED");
       }
 
       return { code };

@@ -1,4 +1,3 @@
-// Server-only in the real app: import "server-only";
 import "server-only";
 import {
   address, type Address, AccountRole, type Instruction, type Rpc, type SolanaRpcApi,
@@ -55,6 +54,10 @@ export async function buildPaymentTx(p: {
   });
   // Solana Pay-style reference: extra read-only, non-signer account on the transfer instruction.
   const transferWithRef: Instruction = { ...transfer, accounts: [...transfer.accounts, { address: p.reference, role: AccountRole.READONLY }] };
+  // The destination is a PAJ order address that may not hold a USDC account yet: create it (idempotent, shopper pays rent).
+  const createMerchantUsdc = getCreateAssociatedTokenIdempotentInstruction({
+    payer: shopperSigner, owner: p.merchant, mint: p.usdcMint, ata: merchantUsdcAta, tokenProgram: TOKEN_PROGRAM_ADDRESS,
+  });
   const memo = getAddMemoInstruction({ memo: p.memo });
   const cuLimit = getSetComputeUnitLimitInstruction({ units: p.computeUnitLimit });
 
@@ -72,6 +75,7 @@ export async function buildPaymentTx(p: {
       ...b.setupInstructions.map(toKitIx),
       createShopperUsdc,
       toKitIx(b.swapInstruction),
+      createMerchantUsdc,
       transferWithRef,
       ...(b.cleanupInstruction ? [toKitIx(b.cleanupInstruction)] : []),
       ...b.otherInstructions.map(toKitIx),
@@ -82,7 +86,7 @@ export async function buildPaymentTx(p: {
       lastValidBlockHeight: BigInt(b.blockhashWithMetadata.lastValidBlockHeight),
     };
   } else {
-    ixs = [cuLimit, transferWithRef, memo];
+    ixs = [cuLimit, createMerchantUsdc, transferWithRef, memo];
     const { value } = await p.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
     lifetime = { blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight };
   }

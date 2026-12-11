@@ -5,7 +5,7 @@
  * Usage:
  *   DRYRUN_SHOPPER=<your pubkey> pnpm dryrun:scan <base-url> <paymentId> [tokenMint]
  *   e.g. pnpm dryrun:scan https://anypay.example.com Ab12...xyz So11111111111111111111111111111111111111112
- * Needs SOLANA_RPC_URL (and MERCHANT_WALLET for the merchant USDC delta) in .env.local.
+ * Needs SOLANA_RPC_URL (and DRYRUN_DESTINATION for the destination USDC delta) in .env.local.
  */
 import "./load-env";
 import { createSolanaRpc, address, getBase64Encoder, getTransactionDecoder, getCompiledTransactionMessageDecoder } from "@solana/kit";
@@ -13,12 +13,12 @@ import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/t
 import { simulateForMerchantDelta } from "../src/lib/solana/simulateAndSubmit";
 import { solanaPayUrl } from "../src/lib/solanaPay/messages";
 
-const DEFAULT_USDC = process.env.SOLANA_CLUSTER === "devnet" ? "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU" : "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const USDC_MINT = process.env.USDC_MINT ?? DEFAULT_USDC;
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"; // mainnet USDC
 const [base, paymentId, mint = USDC_MINT] = process.argv.slice(2);
 const SHOPPER = process.env.DRYRUN_SHOPPER;
 const RPC_URL = process.env.SOLANA_RPC_URL;
-const MERCHANT = process.env.MERCHANT_WALLET;
+/** Optional: the payment's PAJ order address (Payment.merchantWallet) to check the USDC delta against. */
+const MERCHANT = process.env.DRYRUN_DESTINATION;
 
 if (!base || !paymentId || !SHOPPER || !RPC_URL) {
   console.error("Usage: DRYRUN_SHOPPER=<pubkey> pnpm dryrun:scan <base-url> <paymentId> [tokenMint]  (SOLANA_RPC_URL in .env.local)");

@@ -1,16 +1,13 @@
 import Link from "next/link";
 import s from "./ui.module.css";
-import { NetworkBanner } from "./NetworkBanner";
 
-/** Shared page frame: brand header, optional network pill, centred content column and footer. */
+/** Shared page frame: brand header, centred content column and footer. */
 export function AppShell({
   children,
-  cluster,
   wide = false,
   right,
 }: {
   children: React.ReactNode;
-  cluster?: string;
   wide?: boolean;
   right?: React.ReactNode;
 }) {
@@ -21,7 +18,7 @@ export function AppShell({
           <span className={s.logoMark} aria-hidden>R</span>
           Rempa
         </Link>
-        {right ?? (cluster ? <NetworkBanner cluster={cluster} /> : null)}
+        {right ?? null}
       </header>
       <main id="main" tabIndex={-1} className={`${s.main} ${wide ? s.mainWide : ""}`}>{children}</main>
       <footer className={s.footer}>

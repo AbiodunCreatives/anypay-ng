@@ -23,17 +23,14 @@ export function formatFull(ms: number): string {
   return `${d}, ${time(ms)} WAT`;
 }
 
-/** Short human reference, stable for a given payment: "AP-DEMOPA". */
+/** Short human reference, stable for a given payment: "AP-K3J9XQ". */
 export function formatReference(id: string): string {
-  // Signed demo tokens use the HMAC tail so the code stays short and unique.
-  const src = id.startsWith("d.") ? (id.split(".")[2] ?? id) : id;
-  const code = src.replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase().padStart(6, "X");
+  const code = id.replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase().padStart(6, "X");
   return `AP-${code}`;
 }
 
-/** True only for a real on-chain signature, not the hosted-demo placeholder. */
+/** True only for something shaped like an on-chain signature (base58, 64-88 chars). */
 export function isOnChainSignature(sig?: string | null): boolean {
   if (!sig) return false;
-  if (/^demo/i.test(sig)) return false;
-  return sig.length >= 32;
+  return /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(sig);
 }

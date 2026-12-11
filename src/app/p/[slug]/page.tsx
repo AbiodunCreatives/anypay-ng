@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { getMerchantBySlug } from "@/lib/merchants/service";
 import { MerchantPayPage } from "./MerchantPayPage";
-import { env } from "@/config/env";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
@@ -16,10 +15,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!merchant) notFound();
   return (
     <MerchantPayPage
-      merchantId={merchant.id}
       merchantName={merchant.businessName}
       slug={slug}
-      cluster={env.SOLANA_CLUSTER}
     />
   );
 }

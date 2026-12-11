@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import m from "@/components/merchant/merchant.module.css";
 import { MerchantFrame } from "@/components/merchant/MerchantFrame";
 import { QrCard } from "@/components/merchant/QrCard";
@@ -16,26 +15,15 @@ import { formatUsdc } from "@/lib/money/format";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { PaymentStatus } from "@/lib/payments/stateMachine";
 
-export function PaymentDetail({ payment, url, businessName, bank, demo, cluster }: {
-  payment: PublicPayment; url: string; businessName: string; bank: { name: string; last4: string } | null; demo: boolean; cluster: string;
+export function PaymentDetail({ payment, url, qrValue, businessName, bank }: {
+  /** url: the checkout page link (copy / WhatsApp). qrValue: the solana: transaction-request link for wallet scanners. */
+  payment: PublicPayment; url: string; qrValue: string; businessName: string; bank: { name: string; last4: string } | null;
 }) {
   const [status, setStatus] = useState<PaymentStatus>(payment.status);
   const [payout, setPayout] = useState<PublicPayout | undefined>(payment.payout);
   const [signature, setSignature] = useState(payment.paidSignature);
   const [paidAt, setPaidAt] = useState(payment.paidAt);
-  const router = useRouter();
-  const [simBusy, setSimBusy] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  async function simulate() {
-    if (simBusy) return;
-    setSimBusy(true);
-    try {
-      const r = await fetch(`/api/payments/${payment.id}/simulate`, { method: "POST" });
-      const d = await r.json().catch(() => ({})) as { id?: string };
-      if (r.ok && d.id) router.replace(`/merchant/payments/${d.id}`);
-    } finally { setSimBusy(false); }
-  }
 
   const view = merchantStatus({ status, payout });
   const done = view === "naira_sent" || view === "failed" || view === "expired";
@@ -63,14 +51,14 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
   const paid = view === "paid" || view === "naira_sent" || (view === "failed" && status === "confirmed");
   const wa = `https://wa.me/?text=${encodeURIComponent(`Pay ${businessName} ${fiat}${payment.note ? ` for ${payment.note}` : ""} with any Solana token: ${url}`)}`;
-  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
+  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}` : null;
 
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
   }
 
   return (
-    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"} demo={demo}>
+    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"}>
       {paid ? (
         <div className={m.success}>
           <Confetti />
@@ -90,12 +78,11 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
 
       {!paid && view !== "expired" && (
         <>
-          <QrCard url={url} brand={businessName} label="Scan with Phantom or Solflare. No wallet connect." />
+          <QrCard url={qrValue} brand={businessName} label="Scan with Phantom or Solflare (pays in USDC). No wallet connect. To pay with another token, open the link." />
           <div className={m.btnRow2}>
             <a className={m.btnBlack} href={wa} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={20} />WhatsApp</a>
             <button type="button" className={m.btnWhite} onClick={copy}><Icon name={copied ? "check" : "copy"} size={20} />{copied ? "Copied" : "Copy link"}</button>
           </div>
-          {demo && <button type="button" className={m.btnWhite} style={{ marginTop: 8 }} onClick={simulate} disabled={simBusy}>{simBusy ? "Simulating…" : "Simulate payment (Demo)"}</button>}
         </>
       )}
 
@@ -107,7 +94,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
           </div>
         )}
         <Timeline steps={merchantTimeline(view)} subs={{
-          2: bank ? `${bank.name} ••${bank.last4}${payout?.demo || (demo && !payout) ? " · Demo: simulated" : ""}` : undefined,
+          2: bank ? `${bank.name} ••${bank.last4}` : undefined,
         }} />
       </section>
 

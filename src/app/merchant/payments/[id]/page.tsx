@@ -2,9 +2,9 @@ import { notFound } from "next/navigation";
 import { getStore } from "@/lib/payments/store";
 import { toPublicPayment } from "@/lib/payments/service";
 import { refreshPayout } from "@/lib/payouts/service";
-import { isDemoPayouts } from "@/lib/payouts";
 import { requireMerchantPage } from "@/lib/merchants/page";
 import { env } from "@/config/env";
+import { solanaPayUrl } from "@/lib/solanaPay/messages";
 import { PaymentDetail } from "./PaymentDetail";
 
 export default async function MerchantPaymentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -16,11 +16,11 @@ export default async function MerchantPaymentPage({ params }: { params: Promise<
   return (
     <PaymentDetail
       payment={toPublicPayment(payment, merchant.businessName)}
-      url={`${env.APP_ORIGIN}/pay/${payment.id}`}
+      url={`${env.APP_ORIGIN.replace(/\/$/, "")}/pay/${payment.id}`}
+      // Same Solana Pay transaction request the checkout page encodes (USDC by default), so the wallet scanner acts on it.
+      qrValue={solanaPayUrl(env.APP_ORIGIN, payment.id, env.USDC_MINT)}
       businessName={merchant.businessName}
       bank={merchant.bankName ? { name: merchant.bankName, last4: (merchant.accountNumber ?? "").slice(-4) } : null}
-      demo={isDemoPayouts()}
-      cluster={env.SOLANA_CLUSTER}
     />
   );
 }

@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import m from "./merchant.module.css";
 import { MerchantFrame } from "./MerchantFrame";
-import { Icon } from "@/components/Icon";
 import { errorCopy } from "@/lib/payments/errorCopy";
 import { parseContact, validBusinessName } from "@/lib/merchants/contact";
 import type { PublicMerchant } from "@/lib/merchants/types";
@@ -16,7 +15,6 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
   const [name, setName] = useState("");
   const [contact, setContact] = useState("");
   const [code, setCode] = useState("");
-  const [demoCode, setDemoCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,12 +26,14 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     if (signup && !validBusinessName(name)) return setError(errorCopy("INVALID_BUSINESS_NAME"));
-    if (!parseContact(contact)) return setError(errorCopy("INVALID_CONTACT"));
+    const parsed = parseContact(contact);
+    if (!parsed) return setError(errorCopy("INVALID_CONTACT"));
+    if (parsed.kind !== "email") return setError(errorCopy("EMAIL_ONLY"));
     setBusy(true); setError(null);
     try {
-      const r = await post<{ demoCode?: string }>(signup ? "/api/merchant/signup" : "/api/merchant/signin", signup ? { businessName: name, contact } : { contact });
+      const r = await post<{ contact?: string }>(signup ? "/api/merchant/signup" : "/api/merchant/signin", signup ? { businessName: name, contact } : { contact });
       if (!r.ok) return setError(errorCopy(r.data.error?.code));
-      setDemoCode(r.data.demoCode ?? null); setStep("code");
+      setStep("code");
     } catch { setError("We couldn't reach the server. Check your connection and try again."); }
     finally { setBusy(false); }
   }
@@ -68,8 +68,8 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
             <input id="biz" className={m.input} placeholder="e.g. Adebayo Gadgets" value={name} onChange={(e) => setName(e.target.value)} autoComplete="organization" autoFocus />
           </div>}
           <div className={m.field}>
-            <label className={m.label} htmlFor="contact">Email or phone number</label>
-            <input id="contact" className={m.input} placeholder="0803 123 4567 or you@shop.com" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="username" inputMode="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} aria-describedby={error ? "auth-err" : undefined} autoFocus={!signup} />
+            <label className={m.label} htmlFor="contact">Email</label>
+            <input id="contact" className={m.input} type="email" placeholder="you@shop.com" value={contact} onChange={(e) => setContact(e.target.value)} autoComplete="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-invalid={!!error} aria-describedby={error ? "auth-err" : undefined} autoFocus={!signup} />
           </div>
           {error && <p id="auth-err" className={m.err} role="alert">{error}</p>}
           <button className={m.btnBlack} type="submit" disabled={busy}>{busy ? "Sending code…" : "Send me a code"}</button>
@@ -83,10 +83,9 @@ export function AuthFlow({ mode }: { mode: "signup" | "signin" }) {
               style={{ letterSpacing: "0.5em", fontSize: 24, fontWeight: 700, textAlign: "center" }}
               value={code} onChange={(e) => { const v = e.target.value.replace(/\D/g, ""); setCode(v); if (v.length === 6) void verify(undefined, v); }} autoFocus />
           </div>
-          {demoCode && <div className={m.note} style={{ background: "#fff4d6", color: "#7a4a00" }}><Icon name="info" size={18} style={{ flexShrink: 0 }} /><span><b>Demo:</b> use code <b>{demoCode}</b>. No real code is sent.</span></div>}
           {error && <p id="auth-err" className={m.err} role="alert">{error}</p>}
           <button className={m.btnBlack} type="submit" disabled={busy || code.length < 6}>{busy ? "Checking…" : "Continue"}</button>
-          <button type="button" className={m.textBtn} onClick={() => { setStep("details"); setCode(""); setError(null); }}>Use a different email or number</button>
+          <button type="button" className={m.textBtn} onClick={() => { setStep("details"); setCode(""); setError(null); }}>Use a different email</button>
         </form>
       )}
     </MerchantFrame>

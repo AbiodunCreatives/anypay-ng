@@ -7,7 +7,7 @@ import { useSummary } from "@/components/merchant/useSummary";
 export default function PaymentsPage() {
   const { data } = useSummary();
   return (
-    <MerchantFrame nav="payments" title="Payments" demo={data?.demoPayouts}>
+    <MerchantFrame nav="payments" title="Payments">
       {data ? <PaymentList payments={data.payments} /> : <div className={m.empty}><span className={m.spin} style={{ display: "inline-block" }} aria-label="Loading" /></div>}
     </MerchantFrame>
   );

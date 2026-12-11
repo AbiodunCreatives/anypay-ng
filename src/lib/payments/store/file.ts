@@ -25,7 +25,7 @@ async function writeJson(path: string, data: unknown): Promise<void> {
   await writeFile(path, JSON.stringify(data, null, 2), "utf-8");
 }
 
-// Simple in-process mutex — file store is single-process (local dev)
+// Simple in-process mutex: the file store is for single-process local dev only (never on Vercel).
 const mutexes = new Map<string, Promise<void>>();
 
 export class FileStore implements PaymentStore {
@@ -71,6 +71,13 @@ export class FileStore implements PaymentStore {
 
   async delKV(key: string): Promise<void> {
     await rm(this.kvPath(key), { force: true });
+  }
+
+  /** Single-process only (local dev): check-then-set is not atomic across processes. */
+  async setKVIfAbsent<T>(key: string, value: T, ttlSeconds: number): Promise<boolean> {
+    if ((await this.getKV(key)) !== null) return false;
+    await this.setKV(key, value, ttlSeconds);
+    return true;
   }
 
   async acquireLock(paymentId: string, ttlMs = 15_000): Promise<() => Promise<void>> {

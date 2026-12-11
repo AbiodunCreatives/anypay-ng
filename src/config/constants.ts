@@ -1,6 +1,6 @@
 // All token amounts are bigint in base units. All times are seconds (Unix).
 
-/** USDC has 6 decimal places on both mainnet and devnet. */
+/** USDC has 6 decimal places. */
 export const USDC_DECIMALS = 6;
 
 /** Wrapped SOL mint address */
@@ -24,7 +24,7 @@ export const QUOTE_TTL_SECONDS = 30;
 /** CoinGecko rate is considered stale if older than 10 minutes */
 export const RATE_STALE_SECONDS = 600;
 
-/** Hard cap: USD equivalent max payment for the demo */
+/** Hard cap: USD equivalent max payment per link */
 export const MAX_PAYMENT_USD = 200;
 
 /** Max payment fiat amounts per currency (rough USD equivalent caps) */

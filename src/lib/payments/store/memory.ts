@@ -52,6 +52,12 @@ export class MemoryStore implements PaymentStore {
     this.kv.delete(key);
   }
 
+  async setKVIfAbsent<T>(key: string, value: T, ttlSeconds: number): Promise<boolean> {
+    if ((await this.getKV(key)) !== null) return false;
+    await this.setKV(key, value, ttlSeconds);
+    return true;
+  }
+
   async acquireLock(paymentId: string, ttlMs = 15_000): Promise<() => Promise<void>> {
     const start = Date.now();
     while (this.locks.has(paymentId)) {

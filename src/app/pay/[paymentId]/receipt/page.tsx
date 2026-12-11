@@ -1,13 +1,11 @@
 import { notFound } from "next/navigation";
 import { getStore } from "@/lib/payments/store";
-import { env } from "@/config/env";
 import { refreshPayout } from "@/lib/payouts/service";
 import type { Merchant } from "@/lib/merchants/types";
 import { Attribution } from "@/components/Attribution";
 import { AppShell } from "@/components/AppShell";
 import { formatUsdc, formatTokenAmount, sanitizeTokenString } from "@/lib/money/format";
 import s from "@/components/ui.module.css";
-import { DemoBadge } from "@/components/merchant/MerchantFrame";
 import { formatFull, formatReference, isOnChainSignature } from "@/lib/ui/format";
 import { ReceiptActions } from "./ReceiptActions";
 
@@ -19,7 +17,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   if (!stored || stored.status !== "confirmed") notFound();
   const payment = await refreshPayout(stored);
   const merchant = payment.merchantId ? await store.getKV<Merchant>(`merchant:${payment.merchantId}`) : null;
-  const merchantName = merchant?.businessName ?? payment.demoMerchantName ?? stored.demoMerchantName ?? env.MERCHANT_NAME;
+  const merchantName = merchant?.businessName ?? payment.merchantName ?? "Rempa merchant";
   const payout = payment.payout;
 
   const attempt = payment.paidAttemptId ? await store.getAttempt(payment.paidAttemptId) : null;
@@ -30,10 +28,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const fiat = fmt(payment.fiatAmount);
   const rate = fmt(payment.rate.fiatPerUsdc, 2);
   const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
-  const cluster = env.SOLANA_CLUSTER;
-  const solscanUrl = isOnChainSignature(payment.paidSignature)
-    ? `https://solscan.io/tx/${payment.paidSignature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}`
-    : null;
+  const solscanUrl = isOnChainSignature(payment.paidSignature) ? `https://solscan.io/tx/${payment.paidSignature}` : null;
   const paidAt = formatFull(payment.paidAt ?? attempt?.updatedAt ?? payment.createdAt);
   const sym = attempt ? sanitizeTokenString(attempt.inputSymbol ?? "", 10) : "";
   const paidWith = attempt
@@ -43,8 +38,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
     : null;
 
   return (
-    <AppShell cluster={cluster}>
-      {payout?.mode === "mock" && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
+    <AppShell>
       <div className={`${s.card} ${s.cardFlush}`}>
         <div className={s.success}>
           <div className={s.check} aria-hidden>
@@ -66,7 +60,6 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
                 <span className={s.lineLabel}>Naira to merchant&apos;s bank</span>
                 <span className={s.lineValue}>
                   {payout.status === "COMPLETED" ? "Sent" : payout.status === "ERROR" ? "Being sorted out. You don't need to do anything." : "On its way"} · {payout.bankName}{payout.accountLast4 ? ` ••${payout.accountLast4}` : ""}
-                  {payout.mode === "mock" && <span className={s.small} style={{ display: "block", fontWeight: 500 }}>Demo: simulated, no real naira moved</span>}
                 </span>
               </div>
             )}

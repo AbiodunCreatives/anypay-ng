@@ -16,10 +16,9 @@ import { getStore } from "./store";
 import { transition, canStartAttempt, type PaymentStatus } from "./stateMachine";
 import type { Payment, Attempt, PublicPayment } from "./types";
 import { toPublicPayout } from "./publicPayout";
-import { validateFiatAmount, fiatToUsdcAtomic, isFiatAllowed } from "@/lib/money/fiat";
+import { validateFiatAmount, fiatToUsdcAtomic } from "@/lib/money/fiat";
 import { ceilDiv, toScaledBigint, formatUnits } from "@/lib/money/units";
 import { getFiatRate, getTokenPrices, getTokensMulti } from "@/lib/coingecko/client";
-import { getSupportedCurrencies } from "@/lib/coingecko/client";
 import { jupiterBuild } from "@/lib/jupiter/client";
 import { getRpc } from "@/lib/solana/rpc";
 import { getSolBalance, getTokenAccounts, spendableSol, validateWalletAddress } from "@/lib/solana/balances";
@@ -29,86 +28,49 @@ import { inspectTx, type InspectExpect } from "@/lib/solana/inspectTx";
 import { verifyPayment } from "@/lib/solana/verify";
 import { evaluateTokenPreQuote, evaluateQuote, evaluateBalance } from "@/lib/liquidity/rules";
 import { JUPITER_PROGRAM_ADDRESS } from "@/config/programs";
-import { MAINNET_CATALOG, DEVNET_CATALOG, type CatalogToken } from "@/config/tokens";
+import { MAINNET_CATALOG, type CatalogToken } from "@/config/tokens";
+import { ensurePayoutOrder } from "@/lib/payouts/service";
 
 // ── Create Payment ────────────────────────────────────────────────────────────
 
-/** Placeholder rate for the hosted demo only (DEMO_PRICING=1). Not a market price. */
-const DEMO_NGN_PER_USDC = 1450;
-
 export async function createPayment(opts: {
-  fiatCurrency: string;
   fiatAmount: string;
   idempotencyKey: string;
-  /** set when a signed-in merchant creates the link */
-  merchantId?: string;
+  /** The merchant the payment settles to (naira to their bank via PAJ). */
+  merchantId: string;
+  merchantName: string;
   note?: string;
-  merchantName?: string;
-  bankName?: string;
-  accountLast4?: string;
 }): Promise<Payment> {
   const store = await getStore();
+  const fiat = "ngn"; // PAJ pays out naira only
+  // Idempotency keys are scoped per merchant, so one merchant can never collide with (or read) another's payment.
+  const idemKey = `${opts.merchantId}:${opts.idempotencyKey}`;
 
-  // Idempotency check
-  const existing = await store.getByIdempotencyKey(opts.idempotencyKey);
+  const existing = await store.getByIdempotencyKey(idemKey);
   if (existing) {
     // Same key, same request: return the original. Same key, different request: refuse.
-    const sameBody = existing.fiatCurrency === opts.fiatCurrency.toLowerCase() && existing.fiatAmount === opts.fiatAmount;
-    if (!sameBody) throw new Error("IDEMPOTENCY_KEY_REUSED");
+    if (existing.merchantId !== opts.merchantId || existing.fiatAmount !== opts.fiatAmount) throw new Error("IDEMPOTENCY_KEY_REUSED");
     return existing;
   }
 
-  // Validate currency
-  const fiat = opts.fiatCurrency.toLowerCase();
-  if (!isFiatAllowed(fiat)) throw Object.assign(new Error("CURRENCY_NOT_ALLOWED"), { currency: fiat });
-  const demo = env.DEMO_PRICING === "1";
-  const supported = demo ? ["ngn"] : await getSupportedCurrencies();
-  if (!supported.includes(fiat)) throw Object.assign(new Error("CURRENCY_NOT_SUPPORTED"), { currency: fiat });
-
-  // Validate amount
   const amountResult = validateFiatAmount(opts.fiatAmount, fiat);
   if (!amountResult.ok) throw Object.assign(new Error(amountResult.code), { detail: amountResult.detail });
 
-  // Get live fiat rate
-  const rate = demo
-    ? { fiatPerUsdc: new Decimal(DEMO_NGN_PER_USDC), lastUpdatedAt: Math.floor(Date.now() / 1000), fetchedAt: Math.floor(Date.now() / 1000) }
-    : await getFiatRate(fiat);
-
-  // Compute USDC target (rounded up)
+  // Live NGN per USDC (CoinGecko). Replaced by PAJ's own quote when the offramp order opens on the first scan.
+  const rate = await getFiatRate(fiat);
   const usdcTargetAtomic = fiatToUsdcAtomic(amountResult.amount, rate.fiatPerUsdc);
 
-  // Check merchant USDC ATA exists
-  const rpc = demo ? null : getRpc();
-  const [merchantUsdcAta] = await findAssociatedTokenPda({
-    owner: address(env.MERCHANT_WALLET),
-    mint: address(env.USDC_MINT),
-    tokenProgram: TOKEN_PROGRAM_ADDRESS,
-  });
-  try {
-    if (!rpc) throw new Error("DEMO_SKIP");
-    const ataInfo = await rpc.getAccountInfo(merchantUsdcAta, { commitment: "confirmed", encoding: "base64" }).send();
-    if (ataInfo.value === null) {
-      throw new Error("MERCHANT_NOT_READY");
-    }
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg === "MERCHANT_NOT_READY") throw e;
-    if (msg !== "DEMO_SKIP") 
-    console.error("[MERCHANT_NOT_READY] ATA check failed:", msg);
-    if (msg !== "DEMO_SKIP") throw new Error("MERCHANT_NOT_READY");
-  }
-
   const now = Date.now();
-  let payment: Payment = {
+  const payment: Payment = {
     id: nanoid(22),
-    merchantWallet: env.MERCHANT_WALLET,
+    merchantWallet: "", // set to the PAJ order address when the order opens (ensurePayoutOrder)
     fiatCurrency: fiat,
     fiatAmount: opts.fiatAmount,
     usdcMint: env.USDC_MINT,
     usdcTargetAtomic: usdcTargetAtomic.toString(),
     rate: {
       fiatPerUsdc: rate.fiatPerUsdc.toString(),
-      source: demo ? "demo:fixed-rate" : "coingecko:/simple/price usd-coin",
+      source: "coingecko:/simple/price usd-coin",
       lastUpdatedAt: rate.lastUpdatedAt,
       fetchedAt: rate.fetchedAt,
     },
@@ -116,32 +78,24 @@ export async function createPayment(opts: {
     createdAt: now,
     priceLockedUntil: now + PRICE_LOCK_SECONDS * 1000,
     expiresAt: now + PAYMENT_TTL_SECONDS * 1000,
-    idempotencyKey: opts.idempotencyKey,
+    idempotencyKey: idemKey,
     attempts: [],
-    ...(opts.merchantId ? { merchantId: opts.merchantId } : {}),
+    merchantId: opts.merchantId,
+    merchantName: opts.merchantName,
     ...(opts.note ? { note: opts.note } : {}),
-    ...(opts.merchantName ? { demoMerchantName: opts.merchantName } : {}),
-    ...(opts.bankName ? { bankName: opts.bankName } : {}),
-    ...(opts.accountLast4 ? { accountLast4: opts.accountLast4 } : {}),
   };
-
-  if ((await import("@/lib/demo/token")).isHostedDemo()) {
-    const { signPayment, inflatePayment, compactPayment } = await import("@/lib/demo/token");
-    const id = signPayment(payment, payment.demoMerchantName);
-    payment = inflatePayment(id, compactPayment(payment, payment.demoMerchantName));
-  }
   await store.setPayment(payment);
   return payment;
 }
 
 // ── Get Public Payment View ───────────────────────────────────────────────────
 
-export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME, payoutsDemo = false): PublicPayment {
+export function toPublicPayment(payment: Payment, merchantName: string = payment.merchantName ?? "Rempa merchant"): PublicPayment {
   return {
     id: payment.id,
     merchantName,
     ...(payment.note ? { note: payment.note } : {}),
-    ...(payment.merchantId ? { settlesToBank: true, payoutsDemo } : {}),
+    ...(payment.merchantId ? { settlesToBank: true } : {}),
     ...(payment.paidAt ? { paidAt: payment.paidAt } : {}),
     ...(payment.payout ? { payout: toPublicPayout(payment.payout) } : {}),
     fiatCurrency: payment.fiatCurrency,
@@ -192,7 +146,7 @@ export async function getCheckoutTokens(paymentId: string, extraMint?: string | 
 
   const usdcTarget = BigInt(payment.usdcTargetAtomic);
   const paymentUsd = new Decimal(payment.usdcTargetAtomic).div(1e6).toNumber();
-  const catalog: CatalogToken[] = [...(env.SOLANA_CLUSTER === "mainnet" ? MAINNET_CATALOG : DEVNET_CATALOG)];
+  const catalog: CatalogToken[] = [...MAINNET_CATALOG];
   if (extraMint && extraMint !== env.USDC_MINT && !catalog.some((t) => t.mint === extraMint)) {
     catalog.push({ mint: extraMint, symbol: "", name: "", decimals: -1 });
   }
@@ -310,15 +264,18 @@ export async function createAttempt(opts: {
 
   const lock = await store.acquireLock(opts.paymentId);
   try {
+    // Open (once) the PAJ offramp order this payment's USDC goes to, before anything is built.
+    const payment = await ensurePayoutOrder(opts.paymentId);
+    const destination = address(payment.merchantWallet);
     const rpc = getRpc();
     const usdcTargetAtomic = BigInt(payment.usdcTargetAtomic);
     const isDirectUsdc = opts.inputMint === env.USDC_MINT;
     const isNativeSol = opts.inputMint === WSOL_MINT;
 
-    // Refresh rate if lock expired
+    // Refresh the CoinGecko rate if its lock expired. A PAJ quote stays fixed for the order's life.
     let usdcTarget = usdcTargetAtomic;
     let rateStr = payment.rate.fiatPerUsdc;
-    if (Date.now() > payment.priceLockedUntil) {
+    if (payment.rate.source !== "paj:/offramp" && Date.now() > payment.priceLockedUntil) {
       const freshRate = await getFiatRate(payment.fiatCurrency);
       const freshTarget = fiatToUsdcAtomic(
         new Decimal(payment.fiatAmount),
@@ -467,23 +424,24 @@ export async function createAttempt(opts: {
     const referenceAddress = await getAddressFromPublicKey(refKp.publicKey);
 
     const attemptId = nanoid(22);
-    const memo = `anypay:${payment.id}:${attemptId}`;
+    const memo = `rempa:${payment.id}:${attemptId}`;
 
     // Build transaction with CU 1_400_000 for first simulation
     const [merchantUsdcAta] = await findAssociatedTokenPda({
-      owner: address(env.MERCHANT_WALLET),
+      owner: destination,
       mint: address(env.USDC_MINT),
       tokenProgram: TOKEN_PROGRAM_ADDRESS,
     });
 
-    // Get pre-simulation merchant balance
-    const { value: preBalVal } = await rpc.getTokenAccountBalance(merchantUsdcAta, { commitment: "confirmed" }).send();
-    const preAmount = BigInt(preBalVal.amount);
+    // Pre-simulation balance of the order address's USDC account (0 if it doesn't exist yet: the tx creates it).
+    const preAmount = await rpc.getTokenAccountBalance(merchantUsdcAta, { commitment: "confirmed" }).send()
+      .then(({ value }) => BigInt(value.amount))
+      .catch(() => 0n);
 
     let result = await buildPaymentTx({
       rpc,
       shopper: address(opts.wallet),
-      merchant: address(env.MERCHANT_WALLET),
+      merchant: destination,
       usdcMint: address(env.USDC_MINT),
       usdcTargetAtomic: usdcTarget,
       reference: address(referenceAddress),
@@ -507,7 +465,7 @@ export async function createAttempt(opts: {
       result = await buildPaymentTx({
         rpc,
         shopper: address(opts.wallet),
-        merchant: address(env.MERCHANT_WALLET),
+        merchant: destination,
         usdcMint: address(env.USDC_MINT),
         usdcTargetAtomic: usdcTarget,
         reference: address(referenceAddress),
@@ -556,7 +514,7 @@ export async function createAttempt(opts: {
     const finalResult = await buildPaymentTx({
       rpc,
       shopper: address(opts.wallet),
-      merchant: address(env.MERCHANT_WALLET),
+      merchant: destination,
       usdcMint: address(env.USDC_MINT),
       usdcTargetAtomic: usdcTarget,
       reference: address(referenceAddress),
@@ -649,7 +607,7 @@ function formatFiat(amount: string, currency: string): string {
 
 function walletMessage(payment: Payment, attempt: Pick<Attempt, "inAmountAtomic" | "inputDecimals" | "inputSymbol">): string {
   const pay = formatUnits(BigInt(attempt.inAmountAtomic), attempt.inputDecimals, 6);
-  return `Pay ${formatFiat(payment.fiatAmount, payment.fiatCurrency)} to ${env.MERCHANT_NAME} with ${pay} ${attempt.inputSymbol ?? ""}`.trim();
+  return `Pay ${formatFiat(payment.fiatAmount, payment.fiatCurrency)} to ${payment.merchantName ?? "the merchant"} with ${pay} ${attempt.inputSymbol ?? ""}`.trim();
 }
 
 /**
@@ -757,7 +715,8 @@ export async function detectByReference(paymentId: string): Promise<boolean> {
 
 function verifyExpect(payment: Payment, attempt: Attempt) {
   return {
-    merchant: address(env.MERCHANT_WALLET),
+    // The PAJ order address the attempt's tx paid (fixed per payment once the order opens).
+    merchant: address(payment.merchantWallet),
     usdcMint: address(env.USDC_MINT),
     usdcTargetAtomic: BigInt(attempt.usdcTargetAtomic ?? payment.usdcTargetAtomic),
     reference: address(attempt.referenceAddress),
@@ -859,14 +818,21 @@ export async function getPaymentStatus(paymentId: string): Promise<PaymentStatus
     if (verifyResult.ok) {
       const lock = await store.acquireLock(paymentId);
       try {
-        payment.status = transition(payment.status, "CONFIRMED_VERIFIED");
-        payment.paidAttemptId = attempt.id;
-        payment.paidSignature = attempt.signature;
-        payment.paidSlot = verifyResult.slot.toString();
-        payment.paidAt = Date.now();
-        attempt.status = "confirmed";
-        attempt.updatedAt = Date.now();
-        await Promise.all([store.setPayment(payment), store.setAttempt(attempt)]);
+        // Re-read under the lock so a concurrent poll or a PAJ webhook (payout status) is never overwritten.
+        const fresh = (await store.getPayment(paymentId)) ?? payment;
+        if (fresh.status !== "confirmed") {
+          fresh.status = transition(fresh.status, "CONFIRMED_VERIFIED");
+          fresh.paidAttemptId = attempt.id;
+          fresh.paidSignature = attempt.signature;
+          fresh.paidSlot = verifyResult.slot.toString();
+          fresh.paidAt = Date.now();
+          attempt.status = "confirmed";
+          attempt.updatedAt = Date.now();
+          // The naira payout is the PAJ order opened before signing: the USDC just landed on its address, and PAJ
+          // pays out on that deposit. Nothing is created here, so a second poll can't open a second payout.
+          if (!fresh.payout) console.error("[payout] confirmed payment has no PAJ order", paymentId);
+          await Promise.all([store.setPayment(fresh), store.setAttempt(attempt)]);
+        }
       } finally {
         await lock();
       }

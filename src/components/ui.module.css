@@ -22,7 +22,6 @@
 }
 .pillDot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .pillMainnet { background: var(--amber-soft); color: var(--amber); }
-.pillDevnet { background: var(--blue-soft); color: var(--blue); }
 .notice {
   display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius-sm);
   font-size: 14px; line-height: 1.45; margin-top: 14px; animation: fadeUp 0.2s ease-out;
@@ -194,9 +193,6 @@
 .trust { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 24px; font-size: 13px; color: var(--text2); }
 .trust span { display: inline-flex; align-items: center; gap: 6px; }
 .tick { color: var(--green); font-weight: 700; }
-.mock { position: relative; }
-.mock .card { box-shadow: var(--shadow-lg); }
-.mockTokens { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .features { display: grid; gap: 14px; margin-top: 48px; }
 @media (min-width: 720px) { .features { grid-template-columns: repeat(3, 1fr); } }
 .feature { background: var(--surface); border: 0; border-radius: var(--radius); padding: 20px; }

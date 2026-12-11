@@ -11,8 +11,11 @@ export async function POST(req: Request) {
     return Response.json(await startSignin({ contact: String(body?.contact ?? "") }));
   } catch (e) {
     const code = e instanceof Error ? e.message : "INTERNAL";
-    if (code === "INVALID_CONTACT") return errorResponse(code, undefined, 422);
+    if (["INVALID_BUSINESS_NAME", "INVALID_CONTACT", "EMAIL_ONLY"].includes(code)) return errorResponse(code, undefined, 422);
     if (code === "NO_ACCOUNT") return errorResponse(code, undefined, 404);
+    if (code === "RATE_LIMITED") return errorResponse(code, undefined, 429);
+    if (code === "EMAIL_NOT_CONFIGURED" || code === "EMAIL_SEND_FAILED") return errorResponse(code, undefined, 503);
+    console.error("[auth] sending sign-in code failed", code);
     return errorResponse("INTERNAL", undefined, 500);
   }
 }

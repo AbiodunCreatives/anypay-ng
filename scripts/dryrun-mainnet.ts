@@ -16,15 +16,16 @@ import { fiatToUsdcAtomic } from "../src/lib/money/fiat";
 import { ceilDiv, toScaledBigint } from "../src/lib/money/units";
 
 const RPC_URL = process.env.SOLANA_RPC_URL!;
-const MERCHANT = process.env.MERCHANT_WALLET!;
-const USDC_MINT = process.env.USDC_MINT ?? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+/** Destination owner for the dry run (e.g. a PAJ order address). Nothing is signed or sent. */
+const MERCHANT = process.env.DRYRUN_DESTINATION!;
+const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"; // mainnet USDC
 const SHOPPER = process.env.DRYRUN_SHOPPER!;
 const FIAT_AMOUNT = process.argv[2] ?? "1000";
 const FIAT_CURRENCY = process.argv[3] ?? "ngn";
 const INPUT_MINT = process.argv[4] ?? "So11111111111111111111111111111111111111112"; // wSOL
 
 if (!RPC_URL || !MERCHANT || !SHOPPER) {
-  console.error("Set SOLANA_RPC_URL, MERCHANT_WALLET, DRYRUN_SHOPPER in .env.local");
+  console.error("Set SOLANA_RPC_URL, DRYRUN_DESTINATION, DRYRUN_SHOPPER in .env.local");
   process.exit(1);
 }
 

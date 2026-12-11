@@ -4,6 +4,7 @@ import { isAddress } from "@solana/kit";
 import { z } from "zod";
 import { env } from "@/config/env";
 import { transactionRequest } from "@/lib/payments/service";
+import { getStore } from "@/lib/payments/store";
 import { PAYMENT_ID_RE } from "@/lib/security/headers";
 import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 import { SOLANA_PAY_CORS, walletError } from "@/lib/solanaPay/messages";
@@ -47,7 +48,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ paym
   if (!parseToken(request)) return fail("INVALID_MINT");
   const rl = checkRateLimit(`sp-get:${getClientIp(request)}`, 60);
   if (!rl.ok) return fail("RATE_LIMITED", rl.retryAfterSeconds);
-  return json({ label: env.MERCHANT_NAME, icon: `${env.APP_ORIGIN.replace(/\/$/, "")}/rempa-icon.png` });
+  // The wallet shows this label before asking for the tx: the merchant's own business name.
+  const payment = await (await getStore()).getPayment(paymentId);
+  if (!payment) return fail("PAYMENT_NOT_FOUND");
+  const label = (payment.merchantName ?? "Rempa merchant").slice(0, 60);
+  return json({ label, icon: `${env.APP_ORIGIN.replace(/\/$/, "")}/rempa-icon.png` });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ paymentId: string }> }) {

@@ -1,18 +1,17 @@
 import "server-only";
 import { nanoid } from "nanoid";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { getStore } from "@/lib/payments/store";
 import type { Payment } from "@/lib/payments/types";
 import type { Merchant } from "./types";
 import { parseContact, validBusinessName } from "./contact";
 export { toPublicMerchant } from "./types";
 import { getPayouts } from "@/lib/payouts";
-import { isHostedDemo, signMerchant, decodeMerchant } from "@/lib/demo/token";
-import { writePending, readPending, listDemoPayments, setDemoCookie } from "@/lib/demo/cookies";
 
 const OTP_TTL = 10 * 60;
 const SESSION_TTL = 30 * 24 * 3600;
 const MAX_INDEX = 300;
-export const SESSION_COOKIE = "anypay_session";
+export const SESSION_COOKIE = "rempa_session";
 
 /** Convert a business name to a URL-safe slug, e.g. "Hanga Frames" → "hanga-frames" */
 export function slugify(name: string): string {
@@ -44,78 +43,70 @@ export async function getMerchantBySlug(slug: string): Promise<Merchant | null> 
   return store.getKV<Merchant>(`merchant:${id}`);
 }
 
-/**
- * Sign-in code delivery behind an interface. Only a MOCK exists: the code is always 123456 and the UI says so
- * ("Demo mode"). Swap in an SMS/email sender here; nothing else changes.
- */
+/** Sign-in code delivery. The real sender (Resend email) is wired in src/instrumentation.ts. */
 export interface CodeSender {
-  readonly demo: boolean;
   send(contact: string): Promise<{ code: string }>;
 }
 
-export const mockCodeSender: CodeSender = { demo: true, async send() { return { code: "123456" }; } };
-let sender: CodeSender = mockCodeSender;
+const unconfiguredSender: CodeSender = {
+  async send() { throw new Error("EMAIL_NOT_CONFIGURED"); },
+};
+let sender: CodeSender = unconfiguredSender;
 export function setCodeSender(s: CodeSender) { sender = s; }
-export function isDemoAuth() { return isHostedDemo() || sender.demo; }
 
 type Pending = { businessName: string; contact: string; kind: "email" | "phone"; code: string; tries: number };
+
+/** Max sign-in codes sent to one email per 10 minutes (shared across instances via the store). */
+const MAX_CODES_PER_WINDOW = 5;
+
+function emailContact(raw: string) {
+  const contact = parseContact(raw);
+  if (!contact) throw new Error("INVALID_CONTACT");
+  if (contact.kind !== "email") throw new Error("EMAIL_ONLY");
+  return contact;
+}
+
+async function sendCode(contact: string): Promise<string> {
+  const store = await getStore();
+  const key = `otp-sends:${contact}`;
+  const sent = (await store.getKV<number>(key)) ?? 0;
+  if (sent >= MAX_CODES_PER_WINDOW) throw new Error("RATE_LIMITED");
+  await store.setKV(key, sent + 1, OTP_TTL);
+  const { code } = await sender.send(contact);
+  return code;
+}
 
 export async function startSignup(input: { businessName: string; contact: string }) {
   const name = validBusinessName(input.businessName);
   if (!name) throw new Error("INVALID_BUSINESS_NAME");
-  const contact = parseContact(input.contact);
-  if (!contact) throw new Error("INVALID_CONTACT");
-  if (isHostedDemo()) {
-    await writePending({ businessName: name, contact: contact.value, kind: contact.kind });
-    return { contact: contact.value, demo: true, demoCode: "123456" };
-  }
-  const { code } = await sender.send(contact.value);
+  const contact = emailContact(input.contact);
+  const code = await sendCode(contact.value);
   const store = await getStore();
   await store.setKV<Pending>(`otp:${contact.value}`, { businessName: name, contact: contact.value, kind: contact.kind, code, tries: 0 }, OTP_TTL);
-  return { contact: contact.value, demo: sender.demo, ...(sender.demo ? { demoCode: code } : {}) };
+  return { contact: contact.value };
 }
 
 /** Returning merchants: send a code only if an account exists for this contact. */
 export async function startSignin(input: { contact: string }) {
-  const contact = parseContact(input.contact);
-  if (!contact) throw new Error("INVALID_CONTACT");
-  if (isHostedDemo()) {
-    await writePending({ contact: contact.value, kind: contact.kind });
-    return { contact: contact.value, demo: true, demoCode: "123456" };
-  }
+  const contact = emailContact(input.contact);
   const store = await getStore();
   const id = await store.getKV<string>(`merchant-contact:${contact.value}`);
   const merchant = id ? await store.getKV<Merchant>(`merchant:${id}`) : null;
   if (!merchant) throw new Error("NO_ACCOUNT");
-  const { code } = await sender.send(contact.value);
+  const code = await sendCode(contact.value);
   await store.setKV<Pending>(`otp:${contact.value}`, { businessName: merchant.businessName, contact: contact.value, kind: contact.kind, code, tries: 0 }, OTP_TTL);
-  return { contact: contact.value, demo: sender.demo, ...(sender.demo ? { demoCode: code } : {}) };
+  return { contact: contact.value };
 }
 
 export async function verifySignup(input: { contact: string; code: string; businessName?: string }): Promise<{ merchant: Merchant; token: string }> {
   const contact = parseContact(input.contact);
   if (!contact) throw new Error("INVALID_CONTACT");
-  if (isHostedDemo()) {
-    if (input.code.trim() !== "123456") throw new Error("CODE_WRONG");
-    const pending = await readPending();
-    const name = validBusinessName(input.businessName ?? "") || pending?.businessName || "Demo shop";
-    const merchant: Merchant = {
-      id: nanoid(14),
-      slug: slugify(name),
-      businessName: name,
-      contact: contact.value,
-      contactKind: pending?.kind ?? contact.kind,
-      createdAt: Date.now(),
-    };
-    const token = signMerchant(merchant);
-    return { merchant, token };
-  }
   const store = await getStore();
   const key = `otp:${contact.value}`;
   const pending = await store.getKV<Pending>(key);
   if (!pending) throw new Error("CODE_EXPIRED");
   if (pending.tries >= 5) { await store.delKV(key); throw new Error("CODE_EXPIRED"); }
-  if (pending.code !== input.code.trim()) {
+  if (!safeEqual(pending.code, input.code.trim())) {
     await store.setKV(key, { ...pending, tries: pending.tries + 1 }, OTP_TTL);
     throw new Error("CODE_WRONG");
   }
@@ -123,7 +114,7 @@ export async function verifySignup(input: { contact: string; code: string; busin
   const existingId = await store.getKV<string>(`merchant-contact:${contact.value}`);
   let merchant = existingId ? await store.getKV<Merchant>(`merchant:${existingId}`) : null;
   if (!merchant) {
-    const slug = await uniqueSlug(slugify(pending.businessName));
+    const slug = await uniqueSlug(slugify(pending.businessName) || "shop");
     merchant = { id: nanoid(14), slug, businessName: pending.businessName, contact: contact.value, contactKind: pending.kind, createdAt: Date.now() };
     await store.setKV(`merchant:${merchant.id}`, merchant);
     await store.setKV(`merchant-contact:${contact.value}`, merchant.id);
@@ -133,7 +124,12 @@ export async function verifySignup(input: { contact: string; code: string; busin
   return { merchant, token };
 }
 
-export async function createSession(merchantId: string, token = nanoid(32)): Promise<string> {
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+export async function createSession(merchantId: string, token = randomBytes(32).toString("base64url")): Promise<string> {
   const store = await getStore();
   await store.setKV(`session:${token}`, { merchantId }, SESSION_TTL);
   return token;
@@ -144,10 +140,7 @@ export async function destroySession(token: string | null) {
 }
 
 export async function merchantFromToken(token: string | null | undefined): Promise<Merchant | null> {
-  if (!token) return null;
-  const demo = decodeMerchant(token);
-  if (demo) return demo;
-  if (token.length > 80) return null;
+  if (!token || token.length > 80) return null;
   const store = await getStore();
   const sess = await store.getKV<{ merchantId: string }>(`session:${token}`);
   return sess ? store.getKV<Merchant>(`merchant:${sess.merchantId}`) : null;
@@ -173,54 +166,30 @@ export async function saveBank(merchant: Merchant, input: { bankCode: string; ac
   const bank = banks.find((b) => b.code === input.bankCode);
   if (!bank) throw new Error("ACCOUNT_INVALID");
 
-  // In PAJ mode, registerBankAccount confirms the account AND returns a permanent deposit address.
-  // In mock mode it falls back to resolveAccount (same behaviour, fake address).
-  let accountName: string;
-  let pajDepositAddress: string | undefined;
-
-  if (payouts.registerBankAccount) {
-    const r = await payouts.registerBankAccount(input);
-    if (!r.ok) throw new Error(`ACCOUNT_${r.code}`);
-    accountName = r.accountName;
-    pajDepositAddress = r.depositAddress === "DEMO-NO-REAL-ADDRESS" ? undefined : r.depositAddress;
-  } else {
-    const r = await payouts.resolveAccount(input);
-    if (!r.ok) throw new Error(`ACCOUNT_${r.code}`);
-    accountName = r.accountName;
-  }
+  // PAJ confirms the account with the bank and returns the bank's account name (shown for the merchant to confirm)
+  // plus PAJ's permanent address for the account. Payments themselves go to a per-payment offramp order address.
+  const r = await payouts.registerBankAccount(input);
+  if (!r.ok) throw new Error(`ACCOUNT_${r.code}`);
 
   const updated: Merchant = {
     ...merchant,
     bankCode: bank.code,
     bankName: bank.name,
     accountNumber: input.accountNumber,
-    accountName,
-    ...(pajDepositAddress ? { pajDepositAddress } : {}),
+    accountName: r.accountName,
+    pajDepositAddress: r.depositAddress,
   };
-  if (isHostedDemo()) {
-    await setDemoCookie("anypay_session", signMerchant(updated));
-    return updated;
-  }
   await (await getStore()).setKV(`merchant:${merchant.id}`, updated);
   return updated;
 }
 
 export async function indexPayment(merchantId: string, paymentId: string) {
-  if (isHostedDemo()) {
-    const { indexDemoPayment } = await import("@/lib/demo/cookies");
-    await indexDemoPayment(paymentId);
-    return;
-  }
   const store = await getStore();
   const ids = (await store.getKV<string[]>(`merchant-payments:${merchantId}`)) ?? [];
   await store.setKV(`merchant-payments:${merchantId}`, [paymentId, ...ids.filter((i) => i !== paymentId)].slice(0, MAX_INDEX));
 }
 
 export async function listMerchantPayments(merchantId: string): Promise<Payment[]> {
-  if (isHostedDemo()) {
-    const fromCookie = await listDemoPayments(merchantId);
-    if (fromCookie.length) return fromCookie;
-  }
   const store = await getStore();
   const ids = (await store.getKV<string[]>(`merchant-payments:${merchantId}`)) ?? [];
   const all = await Promise.all(ids.map((id) => store.getPayment(id)));

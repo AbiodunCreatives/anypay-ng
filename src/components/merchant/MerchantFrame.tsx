@@ -12,13 +12,12 @@ const NAV: { key: NavKey; href: string; icon: IconName; label: string }[] = [
 ];
 
 /** Phone-width page frame for the merchant app. `nav` shows the floating pill nav with that tab active. */
-export function MerchantFrame({ children, title, back, right, nav, demo }: {
+export function MerchantFrame({ children, title, back, right, nav }: {
   children: React.ReactNode;
   title?: string;
   back?: string;
   right?: React.ReactNode;
   nav?: NavKey;
-  demo?: boolean;
 }) {
   return (
     <div className={`${m.frame} ${nav ? "" : m.frameNoNav}`} id="main" tabIndex={-1}>
@@ -30,7 +29,6 @@ export function MerchantFrame({ children, title, back, right, nav, demo }: {
         </header>
       )}
       <OnlineBanner />
-      {demo && <DemoBadge />}
       {children}
       {nav && (
         <nav className={m.nav} aria-label="Merchant">
@@ -44,8 +42,4 @@ export function MerchantFrame({ children, title, back, right, nav, demo }: {
       )}
     </div>
   );
-}
-
-export function DemoBadge({ text = "Demo mode: payouts are simulated" }: { text?: string }) {
-  return <span className={m.demo} role="note"><span className={m.demoDot} />{text}</span>;
 }

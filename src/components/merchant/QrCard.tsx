@@ -17,7 +17,7 @@ export function QrCard({ url, label, brand }: { url: string; label: string; bran
       <div className={m.qrWrap}>
         {/* eslint-disable-next-line @next/next/no-img-element -- data: URL generated locally */}
         {src ? <img src={src} alt={`QR code to pay ${brand}`} /> : <span className={m.spin} aria-label="Loading QR" />}
-        {src && <span className={m.qrLogo} aria-hidden>A</span>}
+        {src && <span className={m.qrLogo} aria-hidden>R</span>}
       </div>
       <div className={m.qrBrand}>{brand}</div>
       <div className={m.qrLabel}>{label}</div>

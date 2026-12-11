@@ -6,7 +6,7 @@ export type ResolveResult =
   | { ok: true; accountName: string }
   | { ok: false; code: "NOT_FOUND" | "UNAVAILABLE" | "INVALID" };
 
-/** Result of registering a bank account with PAJ. Includes the permanent deposit address. */
+/** Result of registering a bank account with PAJ (POST /bank-account). */
 export type RegisterResult =
   | { ok: true; accountName: string; depositAddress: string }
   | { ok: false; code: "NOT_FOUND" | "UNAVAILABLE" | "INVALID" };
@@ -21,9 +21,12 @@ export type OfframpOrderInput = {
 
 export type OfframpOrder = {
   orderId: string;
-  /** Solana address to send USDC to for this order. */
+  /** Solana address PAJ lent to this order: send the USDC here (to its USDC token account). */
   depositAddress: string;
-  accountName: string;
+  /** Name the bank returned for the payout account, when PAJ includes it. */
+  accountName?: string;
+  /** Tokens PAJ expects for fiatAmount, in UI units (e.g. 6.84 USDC), when PAJ includes it. */
+  tokenAmount?: number;
   status: PayoutStatus;
 };
 
@@ -34,22 +37,24 @@ export type WebhookEvent = {
 };
 
 /**
- * Naira payout provider — PAJ Cash v2 (https://api.paj.cash/pub/v2).
+ * Naira payout provider: PAJ Cash v2 (https://docs.paj.cash).
  *
- * PAJ model: register bank account once → get permanent deposit address.
- * USDC sent to that address → naira automatically paid to bank.
- * No per-payment order needed for the simple case.
+ * Rempa uses fixed-amount offramp orders (POST /offramp): one order per payment, opened before the buyer signs,
+ * and the buyer's USDC goes straight to the order's `address`. PAJ pays the naira when the deposit lands.
+ * Order addresses come from a shared pool and are only lent for ~2 hours without a deposit, so an order is used
+ * only for its own payment (payment links live 30 minutes).
  */
 export interface PayoutsProvider {
-  readonly mode: "mock" | "paj";
+  readonly mode: "paj";
   getBanks(): Promise<Bank[]>;
-  /** Resolve account name. In PAJ mode this also registers the account and returns a deposit address. */
+  /** Confirm the account with the bank (via PAJ registration) and return the account name. */
   resolveAccount(input: { bankCode: string; accountNumber: string }): Promise<ResolveResult>;
-  /** Register a bank account and get the permanent PAJ deposit address. PAJ mode only. */
-  registerBankAccount?(input: { bankCode: string; accountNumber: string }): Promise<RegisterResult>;
-  /** Create an explicit fixed-amount offramp order. */
+  /** Register a bank account; returns the bank's account name and PAJ's permanent address for it. */
+  registerBankAccount(input: { bankCode: string; accountNumber: string }): Promise<RegisterResult>;
+  /** Open a fixed-amount offramp order. NOT idempotent at PAJ: callers must guard against opening it twice. */
   createOfframpOrder(input: OfframpOrderInput): Promise<OfframpOrder>;
-  getOrderStatus(order: { orderId: string; status: PayoutStatus; createdAt: number }, now: number): Promise<PayoutStatus>;
+  /** Current order status from PAJ (GET /transaction/{id}). Throws on transport errors. */
+  getOrderStatus(orderId: string): Promise<PayoutStatus>;
   /** timestamp is the X-PAJ-Timestamp header value (unix seconds as string). */
   parseWebhook(rawBody: string, signature: string | null, timestamp?: string | null): WebhookEvent;
 }

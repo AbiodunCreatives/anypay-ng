@@ -16,6 +16,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const code = e instanceof Error ? e.message : "INTERNAL";
     const known = ["INVALID_CONTACT", "CODE_EXPIRED", "CODE_WRONG"];
+    if (!known.includes(code)) console.error("[auth] verify failed", code);
     return errorResponse(known.includes(code) ? code : "INTERNAL", undefined, known.includes(code) ? 422 : 500);
   }
 }

@@ -5,14 +5,13 @@ import { AppShell } from "@/components/AppShell";
 import { Icon } from "@/components/Icon";
 import { applyKey, formatTyped, overLimit, toAmount, type Key } from "@/lib/ui/keypad";
 import { initialsOf } from "@/lib/merchants/contact";
+import { errorCopy } from "@/lib/payments/errorCopy";
 import s from "@/components/ui.module.css";
 import p from "./pay.module.css";
 
 type Props = {
-  merchantId: string;
   merchantName: string;
   slug: string;
-  cluster: string;
 };
 
 const KEYS: Key[][] = [
@@ -22,7 +21,7 @@ const KEYS: Key[][] = [
   [".", "0", "back"],
 ];
 
-export function MerchantPayPage({ merchantId, merchantName, cluster }: Props) {
+export function MerchantPayPage({ merchantName, slug }: Props) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,22 +34,14 @@ export function MerchantPayPage({ merchantId, merchantName, cluster }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/payments", {
+      const res = await fetch(`/api/m/${encodeURIComponent(slug)}/payments`, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          // buyer-initiated: no auth token — the merchantId in the body authorises it
-          "idempotency-key": idempKey.current,
-        },
-        body: JSON.stringify({
-          fiatAmount: amount,
-          fiatCurrency: "ngn",
-          merchantId,
-        }),
+        headers: { "content-type": "application/json", "idempotency-key": idempKey.current },
+        body: JSON.stringify({ fiatAmount: amount }),
       });
       const data = await res.json() as { payment?: { id: string }; error?: { code: string } };
       if (!res.ok || !data.payment?.id) {
-        setError(data.error?.code ?? "Could not create payment. Try again.");
+        setError(errorCopy(data.error?.code));
         setBusy(false);
         // Rotate key so a retry creates a fresh payment
         idempKey.current = crypto.randomUUID();
@@ -65,7 +56,7 @@ export function MerchantPayPage({ merchantId, merchantName, cluster }: Props) {
   }
 
   return (
-    <AppShell cluster={cluster}>
+    <AppShell>
       {/* Merchant identity */}
       <div className={p.identity}>
         <span className={p.avatar} aria-hidden>{initialsOf(merchantName)}</span>

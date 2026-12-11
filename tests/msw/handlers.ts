@@ -1,6 +1,6 @@
 /**
  * MSW request handlers for unit and integration tests.
- * All handlers are for the CoinGecko Pro API and Jupiter Swap V2 API.
+ * Handlers for the CoinGecko Pro API, Jupiter Swap V2 API and (fake) PAJ Cash v2 API.
  * No real API key is used — env vars are set to "test-key" in vitest.setup.ts.
  */
 import { http, HttpResponse } from "msw";
@@ -15,6 +15,7 @@ import error429 from "../fixtures/coingecko/error-429.json";
 import error10005 from "../fixtures/coingecko/error-10005.json";
 import jupiterBuildSolUsdc from "../fixtures/jupiter/build-sol-usdc.json";
 import jupiterNoRoute from "../fixtures/jupiter/build-no-route-400.json";
+import { pajHandlers } from "./paj";
 
 const CG_BASE = "https://pro-api.coingecko.com/api/v3";
 const JUP_BASE = "https://api.jup.ag/swap/v2";
@@ -143,4 +144,5 @@ export const defaultHandlers = [
   cgTokenPrice,
   cgTokenInfo,
   jupBuild,
+  ...pajHandlers,
 ];

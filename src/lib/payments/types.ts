@@ -4,6 +4,10 @@ export type Verdict = "go" | "caution" | "stop";
 
 export type Payment = {
   id: string; // nanoid(22), ~131 bits
+  /**
+   * Where the buyer's USDC goes: the Solana address of this payment's PAJ offramp order (PAJ pays the merchant
+   * naira when it arrives). Empty until the order is opened on the first wallet scan.
+   */
   merchantWallet: string;
   fiatCurrency: string; // lowercase, e.g. "ngn"
   fiatAmount: string; // decimal string, max 2 dp
@@ -11,7 +15,7 @@ export type Payment = {
   usdcTargetAtomic: string; // bigint as string
   rate: {
     fiatPerUsdc: string;
-    source: "coingecko:/simple/price usd-coin" | "demo:fixed-rate";
+    source: "coingecko:/simple/price usd-coin" | "paj:/offramp";
     lastUpdatedAt: number; // unix seconds from CoinGecko
     fetchedAt: number; // unix seconds when we fetched it
   };
@@ -24,25 +28,27 @@ export type Payment = {
   paidAttemptId?: string;
   paidSignature?: string;
   paidSlot?: string;
-  /** Set when the payment was created by a signed-in merchant (absent for the single-merchant admin flow). */
+  /** The merchant this payment settles to (always set: payments are created only for a merchant). */
   merchantId?: string;
+  /** The merchant's business name when the payment was created (wallet label, checkout, receipt). */
+  merchantName?: string;
   note?: string;
-  /** Hosted demo only: shop name carried in the signed payment token. */
-  demoMerchantName?: string;
-  /** Hosted demo: merchant payout bank, carried in the signed token. */
-  bankName?: string;
-  accountLast4?: string;
   /** unix ms when the payment was verified on-chain */
   paidAt?: number;
-  /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */
+  /** Naira payout order (PAJ Cash v2 offramp), opened once per payment before the buyer signs. */
   payout?: PayoutRecord;
 };
 
 export type PayoutStatus = "INIT" | "PROCESSING" | "COMPLETED" | "ERROR";
 
 export type PayoutRecord = {
-  mode: "mock" | "paj";
+  mode: "paj";
+  /** PAJ order id (GET /transaction/{id}). Stored before any USDC can move, so the order is never opened twice. */
   orderId: string;
+  /** Solana address PAJ lent to this order; the USDC transfer goes to its USDC token account. */
+  depositAddress: string;
+  /** USDC (atomic) PAJ quoted for the naira amount, when it returned one. */
+  quotedUsdcAtomic?: string;
   status: PayoutStatus;
   bankName: string;
   accountLast4: string;
@@ -81,7 +87,7 @@ export type Attempt = {
   cgReserveUsd: string;
   verdict: Verdict;
   referenceAddress: string; // fresh random pubkey per attempt
-  memo: string; // "anypay:<paymentId>:<attemptId>"
+  memo: string; // "rempa:<paymentId>:<attemptId>"
   messageSha256: string;
   unsignedTxBase64: string;
   lastValidBlockHeight: string; // bigint as string
@@ -109,10 +115,8 @@ export type PublicPayment = {
   paidAt?: number;
   /** true when the merchant is paid out in naira to a bank account */
   settlesToBank?: boolean;
-  /** true while naira payouts are simulated (PAYOUTS_MODE=mock) */
-  payoutsDemo?: boolean;
-  /** Present when the merchant is paid out in naira. `demo: true` means the payout is simulated. */
+  /** Present once the naira payout order exists. */
   payout?: PublicPayout;
 };
 
-export type PublicPayout = { status: PayoutStatus; demo: boolean; bankName: string; accountLast4: string };
+export type PublicPayout = { status: PayoutStatus; bankName: string; accountLast4: string };

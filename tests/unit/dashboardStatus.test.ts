@@ -3,7 +3,7 @@ import { merchantStatus, matchesFilter, merchantTimeline, STATUS_LABEL } from "@
 import { summarize } from "@/lib/merchants/summary";
 import type { Payment, PayoutRecord } from "@/lib/payments/types";
 
-const payout = (status: PayoutRecord["status"]): PayoutRecord => ({ mode: "mock", orderId: "o", status, bankName: "GTBank", accountLast4: "4821", accountName: "X", createdAt: 0, updatedAt: 0 });
+const payout = (status: PayoutRecord["status"]): PayoutRecord => ({ mode: "paj", orderId: "o", depositAddress: "11111111111111111111111111111112", status, bankName: "GTBank", accountLast4: "4821", accountName: "X", createdAt: 0, updatedAt: 0 });
 
 describe("merchant status mapping", () => {
   it("open payments are Waiting", () => {
@@ -59,7 +59,7 @@ describe("dashboard summary", () => {
     expect(r.countToday).toBe(2);
     expect(r.payments.map((p) => p.id)).toEqual(["c", "b", "a", "d"]);
     expect(r.payments.find((p) => p.id === "a")?.status).toBe("naira_sent");
-    expect(r.payments.find((p) => p.id === "a")?.payout).toMatchObject({ demo: true, accountLast4: "4821" });
+    expect(r.payments.find((p) => p.id === "a")?.payout).toEqual({ status: "COMPLETED", bankName: "GTBank", accountLast4: "4821" });
   });
   it("tracks naira in transit and payouts needing attention", () => {
     const t = Date.parse("2026-12-05T10:00:00+01:00");

@@ -166,3 +166,20 @@ export function jsonReq(url: string, body: unknown, headers: Record<string, stri
 }
 // Route handlers type their params precisely; the tests pass the same shape they build.
 export const ctx = <T extends Record<string, string>>(params: T) => ({ params: Promise.resolve(params) });
+
+/** A signed-in merchant with a payout bank, written straight to the (in-memory) store. Returns its session cookie. */
+export async function signedInMerchant(opts: { businessName?: string; slug?: string; bank?: boolean } = {}) {
+  const { getStore } = await import("@/lib/payments/store");
+  const { createSession, SESSION_COOKIE } = await import("@/lib/merchants/service");
+  const store = await getStore();
+  const id = `m${Math.random().toString(36).slice(2, 12)}`;
+  const slug = opts.slug ?? `shop-${id}`;
+  const merchant = {
+    id, slug, businessName: opts.businessName ?? "Test Merchant", contact: `${id}@shop.test`, contactKind: "email" as const, createdAt: Date.now(),
+    ...(opts.bank === false ? {} : { bankCode: "058", bankName: "Guaranty Trust Bank", accountNumber: "0123454821", accountName: "ADEBAYO GADGETS LTD", pajDepositAddress: "11111111111111111111111111111112" }),
+  };
+  await store.setKV(`merchant:${id}`, merchant);
+  await store.setKV(`merchant-slug:${slug}`, id);
+  const token = await createSession(id);
+  return { merchant, token, cookie: `${SESSION_COOKIE}=${encodeURIComponent(token)}` };
+}

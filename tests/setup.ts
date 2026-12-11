@@ -15,13 +15,12 @@ vi.mock("server-only", () => ({}));
 process.env.COINGECKO_API_KEY = "cg-test-key-1234567890";
 process.env.JUPITER_API_KEY = "jup-test-key-1234567890";
 process.env.SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com";
-process.env.MERCHANT_WALLET = "11111111111111111111111111111112";
-process.env.MERCHANT_NAME = "Test Merchant";
-process.env.MERCHANT_ADMIN_TOKEN = "test-admin-token-secret";
 process.env.PAYMENTS_STORE = "memory";
-process.env.PAYMENTS_MODE = "fixture";
+process.env.APP_ORIGIN = "https://rempa.test";
+// PAJ is faked with MSW (tests/msw/paj.ts); these only have to look like real values.
+process.env.PAJ_API_KEY = "paj-test-key-1234567890";
+process.env.PAJ_WEBHOOK_SECRET = "whsec_" + "ab".repeat(32);
+process.env.PAJ_BASE_URL = "https://api.paj.cash/pub/v2";
 
-// Deterministic network/mint regardless of the developer's shell: mainnet defaults, canonical USDC.
-process.env.SOLANA_CLUSTER = "mainnet";
-process.env.NEXT_PUBLIC_SOLANA_CLUSTER = "mainnet";
-delete process.env.USDC_MINT;
+// Deterministic network regardless of the developer's shell: mainnet only.
+process.env.SOLANA_CLUSTER = "mainnet-beta";

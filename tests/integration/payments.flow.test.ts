@@ -7,9 +7,10 @@ import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { defaultHandlers } from "../msw/handlers";
 import {
-  SOL, USDC, SORACAT, THIN, UNPRICED, ADMIN, CG_BASE, rpcState, sendSpy, simSpy, sigsSpy, resetRpc, fakeRpc,
-  newShopper, cgMultiAll, cgPriceAll, jsonReq, ctx, freshIp,
+  SOL, USDC, SORACAT, THIN, UNPRICED, CG_BASE, rpcState, sendSpy, simSpy, sigsSpy, resetRpc, fakeRpc,
+  newShopper, cgMultiAll, cgPriceAll, jsonReq, ctx, freshIp, signedInMerchant,
 } from "./helpers";
+import { PAJ_ORDER_ADDRESS, pajState, resetPaj } from "../msw/paj";
 
 vi.mock("@/lib/solana/rpc", async () => {
   const h = await import("./helpers");
@@ -41,6 +42,7 @@ async function mods() {
 
 beforeEach(async () => {
   resetRpc();
+  resetPaj();
   server.use(cgMultiAll, cgPriceAll);
   (await mods()).cache.clearCache();
 });
@@ -48,10 +50,16 @@ afterEach(() => server.resetHandlers(...defaultHandlers));
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-async function createPaymentVia(amount = "15000", key = nextKey()) {
+let merchantCookie: string | null = null;
+async function defaultMerchantCookie() {
+  merchantCookie ??= (await signedInMerchant()).cookie;
+  return merchantCookie;
+}
+
+async function createPaymentVia(amount = "15000", key = nextKey(), cookie?: string) {
   const m = await mods();
   const res = await m.create.POST(jsonReq("http://t/api/payments", { fiatAmount: amount, fiatCurrency: "ngn" },
-    { authorization: `Bearer ${ADMIN}`, "idempotency-key": key }));
+    { cookie: cookie ?? await defaultMerchantCookie(), "idempotency-key": key }));
   const body = await res.clone().json() as { payment?: { id: string; usdcTargetAtomic: string }; error?: { code: string } };
   return { res, body, id: body.payment?.id as string, target: BigInt(body.payment?.usdcTargetAtomic ?? "0"), key };
 }
@@ -112,18 +120,38 @@ function confirmedTx(sig: string, attempt: { referenceAddress: string; memo: str
 // ── create payment ───────────────────────────────────────────────────────────
 
 describe("create payment", () => {
-  it("401 without an admin token", async () => {
+  it("401 without a merchant session (no admin token or anonymous path exists)", async () => {
     const m = await mods();
     const res = await m.create.POST(jsonReq("http://t/api/payments", { fiatAmount: "15000", fiatCurrency: "ngn" },
       { "idempotency-key": nextKey() }));
     expect(res.status).toBe(401);
+    const bearer = await m.create.POST(jsonReq("http://t/api/payments", { fiatAmount: "15000" },
+      { authorization: "Bearer test-admin-token-secret", "idempotency-key": nextKey() }));
+    expect(bearer.status).toBe(401);
   });
 
-  it("401 with a wrong admin token", async () => {
-    const m = await mods();
-    const res = await m.create.POST(jsonReq("http://t/api/payments", { fiatAmount: "15000", fiatCurrency: "ngn" },
-      { authorization: "Bearer nope", "idempotency-key": nextKey() }));
+  it("401 with a bogus session cookie", async () => {
+    const { res } = await createPaymentVia("15000", nextKey(), "rempa_session=nope");
     expect(res.status).toBe(401);
+  });
+
+  it("a signed-in merchant can't create a payment for another merchant (merchantId in the body is refused)", async () => {
+    const m = await mods();
+    const other = await signedInMerchant({ businessName: "Other Shop" });
+    const res = await m.create.POST(jsonReq("http://t/api/payments", { fiatAmount: "15000", merchantId: other.merchant.id },
+      { cookie: await defaultMerchantCookie(), "idempotency-key": nextKey() }));
+    expect(res.status).toBe(400);
+    const ok = await createPaymentVia("15000", nextKey(), other.cookie);
+    const p = (await (await m.store.getStore()).getPayment(ok.id))!;
+    expect(p.merchantId).toBe(other.merchant.id);
+    expect(p.merchantName).toBe("Other Shop");
+  });
+
+  it("409 BANK_REQUIRED for a merchant with no payout bank yet", async () => {
+    const noBank = await signedInMerchant({ bank: false });
+    const { res, body } = await createPaymentVia("15000", nextKey(), noBank.cookie);
+    expect(res.status).toBe(409);
+    expect(body.error?.code).toBe("BANK_REQUIRED");
   });
 
   it("same Idempotency-Key and body returns the same payment", async () => {
@@ -145,11 +173,10 @@ describe("create payment", () => {
     expect(target).toBe(11_002_553n); // ceil(15000 / 1363.32 * 1e6): rounded up so the merchant is never short-changed
   });
 
-  it("503 MERCHANT_NOT_READY when the merchant USDC account does not exist", async () => {
-    rpcState.merchantAtaExists = false;
-    const { res, body } = await createPaymentVia("15000");
-    expect(res.status).toBe(503);
-    expect(body.error?.code).toBe("MERCHANT_NOT_READY");
+  it("creating a payment opens no PAJ order (that happens once, on the first wallet scan)", async () => {
+    const { res } = await createPaymentVia("15000");
+    expect(res.status).toBe(201);
+    expect(pajState.orders).toHaveLength(0);
   });
 });
 
@@ -407,14 +434,14 @@ describe("solana-pay POST", () => {
   });
 
   it("double-pay guard: a scan after the earlier tx landed is refused (in flight, then already paid) and builds nothing", async () => {
-    const { id, attempt, signature, target, m, store } = await landedDirectUsdc(SIG_A);
+    const { id, attempt, signature, target, store } = await landedDirectUsdc(SIG_A);
     const shopper = await newShopper();
     const inFlight = await scanVia(id, shopper.addr, USDC);
     expect(inFlight.res.status).toBe(409);
     expect(inFlight.body.error.code).toBe("ATTEMPT_IN_FLIGHT");
     expect(inFlight.body.message).toMatch(/Don't pay again/);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(signature, attempt, m.env.MERCHANT_WALLET, target);
+    rpcState.tx = confirmedTx(signature, attempt, PAJ_ORDER_ADDRESS, target);
     expect((await statusOf(id)).status).toBe("confirmed");
     const paid = await scanVia(id, shopper.addr, USDC);
     expect(paid.res.status).toBe(409);
@@ -448,7 +475,7 @@ describe("detect by reference", () => {
   it("found and verified (amount, mint, recipient, memo): confirmed, receipt carries the signature", async () => {
     const { id, attempt, signature, target, m, store } = await landedDirectUsdc(SIG_A);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(signature, attempt, m.env.MERCHANT_WALLET, target);
+    rpcState.tx = confirmedTx(signature, attempt, PAJ_ORDER_ADDRESS, target);
     const st = await statusOf(id);
     expect(st).toMatchObject({ status: "confirmed", signature, slot: "350001000" });
     const p = (await store.getPayment(id))!;
@@ -458,18 +485,18 @@ describe("detect by reference", () => {
   });
 
   it("found but only processed so far: submitted (timeline 'found on Solana'), then confirmed on a later poll", async () => {
-    const { id, attempt, signature, target, m } = await landedDirectUsdc(SIG_A);
+    const { id, attempt, signature, target } = await landedDirectUsdc(SIG_A);
     rpcState.sigStatus = null;
     expect(await statusOf(id)).toMatchObject({ status: "submitted", signature });
     rpcState.sigStatus = { err: null, confirmationStatus: "finalized" };
-    rpcState.tx = confirmedTx(signature, attempt, m.env.MERCHANT_WALLET, target);
+    rpcState.tx = confirmedTx(signature, attempt, PAJ_ORDER_ADDRESS, target);
     expect((await statusOf(id)).status).toBe("confirmed");
   });
 
   it("amount mismatch: failed VERIFY_MISMATCH, never confirmed", async () => {
-    const { id, attempt, signature, target, m, store } = await landedDirectUsdc(SIG_A);
+    const { id, attempt, signature, target, store } = await landedDirectUsdc(SIG_A);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(signature, attempt, m.env.MERCHANT_WALLET, target - 1n);
+    rpcState.tx = confirmedTx(signature, attempt, PAJ_ORDER_ADDRESS, target - 1n);
     expect(await statusOf(id)).toMatchObject({ status: "failed", error: { code: "VERIFY_MISMATCH" } });
     const p = (await store.getPayment(id))!;
     expect(p.paidSignature).toBeUndefined();
@@ -480,7 +507,7 @@ describe("detect by reference", () => {
   it("wrong memo or wrong recipient: failed (MEMO_MISMATCH / MERCHANT_ATA_MISSING)", async () => {
     const a = await landedDirectUsdc(SIG_A);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(a.signature, { ...a.attempt, memo: "anypay:other:other" }, a.m.env.MERCHANT_WALLET, a.target);
+    rpcState.tx = confirmedTx(a.signature, { ...a.attempt, memo: "rempa:other:other" }, PAJ_ORDER_ADDRESS, a.target);
     expect(await statusOf(a.id)).toMatchObject({ status: "failed", error: { code: "MEMO_MISMATCH" } });
     const b = await landedDirectUsdc(SIG_B);
     rpcState.tx = confirmedTx(b.signature, b.attempt, "11111111111111111111111111111113", b.target);
@@ -513,7 +540,7 @@ describe("detect by reference", () => {
 
     rpcState.refSigs[first.referenceAddress] = [{ signature: SIG_A, err: null, confirmationStatus: "confirmed" }];
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(SIG_A, first, m.env.MERCHANT_WALLET, target);
+    rpcState.tx = confirmedTx(SIG_A, first, PAJ_ORDER_ADDRESS, target);
     expect(await statusOf(id)).toMatchObject({ status: "confirmed", signature: SIG_A });
     expect((await store.getAttempt(second.id))!.status).toBe("cancelled");
     expect((await store.getPayment(id))!.paidAttemptId).toBe(first.id);
@@ -541,8 +568,8 @@ describe("detect by reference", () => {
       { signature: SIG_B, err: null, confirmationStatus: "confirmed" },
       { signature: SIG_A, err: null, confirmationStatus: "confirmed" },
     ];
-    rpcState.txBySig[SIG_A] = confirmedTx(SIG_A, live, m.env.MERCHANT_WALLET, target);
-    rpcState.txBySig[SIG_B] = confirmedTx(SIG_B, live, m.env.MERCHANT_WALLET, 1n);
+    rpcState.txBySig[SIG_A] = confirmedTx(SIG_A, live, PAJ_ORDER_ADDRESS, target);
+    rpcState.txBySig[SIG_B] = confirmedTx(SIG_B, live, PAJ_ORDER_ADDRESS, 1n);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
     expect(await statusOf(id)).toMatchObject({ status: "confirmed", signature: SIG_A });
   });
@@ -566,12 +593,12 @@ describe("payment expiry", () => {
   });
 
   it("a payment that landed just before the link expired is still credited (detection runs before expiry)", async () => {
-    const { id, attempt, signature, target, m, store } = await landedDirectUsdc(SIG_A);
+    const { id, attempt, signature, target, store } = await landedDirectUsdc(SIG_A);
     const p = (await store.getPayment(id))!;
     p.expiresAt = Date.now() - 1000;
     await store.setPayment(p);
     rpcState.sigStatus = { err: null, confirmationStatus: "confirmed" };
-    rpcState.tx = confirmedTx(signature, attempt, m.env.MERCHANT_WALLET, target);
+    rpcState.tx = confirmedTx(signature, attempt, PAJ_ORDER_ADDRESS, target);
     expect((await statusOf(id)).status).toBe("confirmed");
   });
 
