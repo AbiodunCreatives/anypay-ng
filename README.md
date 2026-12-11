@@ -1,17 +1,17 @@
 # Rempa — Pay with any Solana token
 
-**Merchants price in naira. Shoppers pay with any liquid Solana token. The merchant receives the exact USDC amount.**
+**Merchants price in naira. Shoppers pay with any liquid Solana token. The merchant receives naira in their bank via PAJ Cash.**
 
 Built for the **Long Tail — CoinGecko API × Superteam Consumer Apps** hackathon (Consumer Apps track).
 Built from scratch during the hackathon (from 1 Dec 2026), solo, by [@bioduncrypt_](https://x.com/bioduncrypt_).
 
-Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
+Live app: _[deploy URL here]_ · Video: _[video URL here]_
 
 ## What it does
 
 - **The merchant prices in naira.** They type ₦15,000 at `/merchant/new`; CoinGecko's live USDC/NGN rate turns it into an exact USDC amount, locked for the life of the link.
 - **The shopper pays with any liquid Solana token, without connecting a wallet.** They pick a token (CoinGecko on-chain data gates out thin, stale or bonding-curve tokens in plain words), then scan a Solana Pay QR, or tap "Open in wallet" on a phone, and approve one payment in their wallet. Jupiter swaps the chosen token to USDC in the same transaction.
-- **The merchant gets the exact USDC, proven on chain.** The swap and the payment are one transaction, and a payment is only marked paid after the confirmed transaction is read back and the merchant's USDC balance change is checked.
+- **The merchant gets naira, backed by an exact on-chain USDC payment.** The swap and the payment are one transaction. The USDC goes to the deposit address of a PAJ Cash offramp order opened for that one payment, and PAJ pays the naira into the merchant's bank. A payment is only marked paid after the confirmed transaction is read back and the USDC balance change at that address is checked.
 
 ---
 
@@ -19,13 +19,14 @@ Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
 
 **Shops price in naira, buyers scan a Solana Pay QR and pay with any Solana token, and the shop gets naira in its bank via PAJ Cash.**
 
-1. `/merchant/signup`: business name + email/phone, then a sign-in code (**demo: the code is always 123456**).
-2. `/merchant/onboarding/bank`: pick a bank, type 10 digits, the account name is checked and shown with a tick, "Yes, this is my account".
+1. `/merchant/signup`: business name + email, then a 6-digit sign-in code sent by email (Resend). Code sends are rate limited per email.
+2. `/merchant/onboarding/bank`: pick a bank (list from PAJ), type 10 digits, PAJ registers the account and returns the bank's account name, "Yes, this is my account".
 3. `/merchant` dashboard: "Received today", payout bank, New payment, recent payments with status pills (Waiting / Paid / Naira sent / Failed) and All / Open / Paid filters.
-4. `/merchant/new`: naira keypad + note, then `/merchant/payments/[id]` with the QR, Share on WhatsApp, Copy link and a live timeline (Waiting for payment, Paid on Solana, Naira sent to your bank).
-5. Buyer: `/pay/[id]` (unchanged scan-to-pay logic) and `/pay/[id]/receipt` (Download receipt).
+4. `/merchant/new`: naira keypad + note, then `/merchant/payments/[id]` with a Solana Pay QR (the same transaction-request link as checkout, USDC by default; Phantom/Solflare show the business name), Share on WhatsApp, Copy link and a live timeline (Waiting for payment, Paid on Solana, Naira sent to your bank).
+5. `/p/[slug]`: the shop's static QR. It is a normal web link for the phone camera: the buyer types the amount and gets a checkout.
+6. Buyer: `/pay/[id]` (unchanged scan-to-pay logic) and `/pay/[id]/receipt` (Download receipt).
 
-> **Payouts are simulated.** `PAYOUTS_MODE=mock` (the default) fakes the PAJ bank list, account-name check and the naira payout, and every screen that shows a payout says **Demo**. USDC still goes on chain to `MERCHANT_WALLET`; nothing is routed to PAJ yet. See `docs/HANDOFF.md` ("Wiring real PAJ").
+> **Payouts are real (PAJ Cash v2).** On the first wallet scan of a payment, the server opens exactly one PAJ offramp order for it (inside a per-payment lock, with a set-if-absent claim key, idempotent on the payment id). The transaction sends the USDC to that order's address; confirmation and page views never create orders. Order status comes from PAJ's signed webhook (`/api/webhooks/paj`) and a throttled read-only refresh.
 
 ## UX review and implementation plan
 
@@ -34,7 +35,7 @@ Live demo: _[deploy URL here]_ · Demo video: _[video URL here]_
 
 ## Screenshots
 
-All **demo renders** (seeded demo merchant, simulated payouts, mocked token verdicts; `scripts/seed-demo.ts` + `scripts/screenshots-merchant.mjs`), not from a live payment.
+These are renders from the earlier pre-launch build (the demo seed and screenshot scripts were removed when demo mode was dropped), not from a live payment.
 
 | Landing | Add bank | Dashboard | New payment |
 |---|---|---|---|
@@ -56,7 +57,9 @@ Replace with real-run screenshots (and a real wallet scan) before submitting.
 - A [CoinGecko Analyst API key](https://www.coingecko.com/en/api) (claim from the hackathon Tally form)
 - A [Jupiter API key](https://developers.jup.ag/portal) (Free tier)
 - A keyed Solana mainnet RPC URL (Helius, QuickNode, Triton)
-- A merchant Solana wallet with a USDC token account (send 0.01 USDC once to create it)
+- A PAJ Cash business API key and webhook secret
+- An Upstash Redis database (REST URL + token)
+- A Resend API key and a verified sending domain
 - A public **https** URL for real scans (wallets only accept https transaction-request links): the Vercel deploy, or a tunnel to `pnpm dev`
 
 ### 2. Clone and install
@@ -71,12 +74,12 @@ pnpm install
 
 ```bash
 cp .env.example .env.local
-# Fill in all 6 required values:
-# COINGECKO_API_KEY, JUPITER_API_KEY, SOLANA_RPC_URL,
-# MERCHANT_WALLET, MERCHANT_ADMIN_TOKEN, APP_ORIGIN
+# Required: COINGECKO_API_KEY, JUPITER_API_KEY, SOLANA_RPC_URL, APP_ORIGIN,
+# PAJ_API_KEY, PAJ_WEBHOOK_SECRET, RESEND_API_KEY, RESEND_FROM,
+# UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN (production; local dev can use PAYMENTS_STORE=file)
 ```
 
-> **No fixture mode yet.** `PAYMENTS_MODE=fixture` exists in the env schema but is not implemented, so the app needs real keys to run. The test suite needs none (see Tests).
+> **No demo or mock mode.** The app needs real keys to run; in production every storage call fails with a clear error if Redis is not configured. The test suite needs none (PAJ, CoinGecko and Jupiter are faked with MSW, see Tests).
 
 ### 4. Run locally
 
@@ -85,7 +88,7 @@ pnpm dev
 # Open http://localhost:3000
 ```
 
-Create a payment link at `/merchant/new`, then share it with the shopper.
+Sign up at `/merchant/signup`, add a bank, then create a payment link at `/merchant/new`.
 
 ### 5. Dry runs (no signing)
 
@@ -147,7 +150,7 @@ All thresholds are in `src/config/liquidity.ts` and are unit-tested at their bou
 
 ## How Solana is used
 
-**One atomic transaction** contains the Jupiter swap (token → USDC into the shopper's ATA) and an exact `transferChecked` from the shopper's USDC ATA to the merchant's USDC ATA. If the swap fails, the transfer doesn't happen. If the transfer amount is wrong, the whole transaction reverts.
+**One atomic transaction** contains the Jupiter swap (token → USDC into the shopper's ATA) and an exact `transferChecked` from the shopper's USDC ATA to the USDC ATA of the payment's PAJ offramp order address (created idempotently in the same transaction if it doesn't exist yet). If the swap fails, the transfer doesn't happen. If the transfer amount is wrong, the whole transaction reverts.
 
 **Scan to pay, no wallet connection.** Checkout uses a [Solana Pay transaction request](https://docs.solanapay.com/spec#specification-transaction-request). The page never touches the wallet; the wallet talks to our server directly.
 
@@ -175,14 +178,17 @@ src/
     coingecko/     client.ts, schemas.ts, cache.ts, ratelimit.ts
     jupiter/       client.ts, schemas.ts
     solana/        rpc.ts, balances.ts, buildPaymentTx.ts, inspectTx.ts, verify.ts
+    payouts/       paj.ts (PAJ Cash v2 client), service.ts (one offramp order per payment)
+    merchants/     accounts, email sign-in, sessions, bank
     liquidity/     rules.ts                             (pure, 100% tested)
     payments/      stateMachine.ts (pure), service.ts (incl. transactionRequest, detectByReference), store/
     solanaPay/     messages.ts (CORS, wallet error messages, solana: URL; pure)
     checkout/      flow.ts (checkout view state; pure)
     security/      rateLimit.ts, headers.ts
-  components/      AppShell, NetworkBanner, Attribution, TokenLogo
+  components/      AppShell, Attribution, TokenLogo, merchant/
   app/
-    merchant/new/  Create payment link (admin only)
+    merchant/      Sign-up, bank, dashboard, new payment (signed-in merchant only)
+    p/[slug]/      Shop's static QR page
     pay/[id]/      Checkout page
     pay/[id]/receipt/  Receipt
     api/           REST endpoints; api/solana-pay/[paymentId] is the wallet-facing transaction request
@@ -192,12 +198,12 @@ src/
 
 ## Security notes
 
-- All API keys (`COINGECKO_API_KEY`, `JUPITER_API_KEY`, `SOLANA_RPC_URL`) are server-only. Never in `NEXT_PUBLIC_*`.
+- All API keys (`COINGECKO_API_KEY`, `JUPITER_API_KEY`, `SOLANA_RPC_URL`, `PAJ_*`, `RESEND_API_KEY`, `UPSTASH_*`) are server-only. Never in `NEXT_PUBLIC_*`.
 - The server never holds a private key and never signs for anyone.
 - No wallet connection: the page never asks for wallet access, and the shopper approves exactly one transaction in their own wallet. Every transaction passes `inspectTx()` before it is handed to the wallet. It checks the recipient, amount, programs, memo, and reference — any deviation throws `UNSAFE_TX`. After it lands, `verifyPayment()` re-checks the result on chain.
 - The browser only calls `/api/*`. It never talks to CoinGecko, Jupiter, or the RPC directly (CSP `connect-src 'self'`).
 - `inspectTx()` is a fail-closed allowlist: one signer (the shopper), known programs only, System program limited to the shopper wrapping their own SOL, no Approve/SetAuthority/Burn/plain Transfer, exactly one USDC transfer to the merchant for the exact amount, one memo, and a capped compute-unit price.
-- Browser POSTs reject foreign `Origin`s. The one exception is `/api/solana-pay/*`, which wallets call cross-origin (open CORS, no cookies, strict input checks, per-IP and per-payment rate limits). Every API route is rate limited, and the admin token is compared in constant time.
+- Browser POSTs reject foreign `Origin`s. The one exception is `/api/solana-pay/*`, which wallets call cross-origin (open CORS, no cookies, strict input checks, per-IP and per-payment rate limits). Every API route is rate limited. `POST /api/payments` only works for the signed-in merchant (session cookie, stored in Redis); sign-in codes are compared in constant time. The PAJ webhook checks an HMAC-SHA256 signature and a 5-minute timestamp window.
 - Full audit with findings and what is still open: [`docs/audit.md`](docs/audit.md).
 
 ---
@@ -205,7 +211,7 @@ src/
 ## Tests
 
 ```bash
-pnpm test          # unit + integration, 237 tests, no keys or network needed
+pnpm test          # unit + integration, 269 tests, no keys or network needed
 pnpm test:coverage # 100% on the pure modules (money, liquidity rules, state machine, checkout flow, Solana Pay messages)
 pnpm typecheck && pnpm lint
 pnpm secrets       # secret scan of tracked files
@@ -214,17 +220,17 @@ DRYRUN_SHOPPER=<pubkey> pnpm dryrun 15000 ngn        # live mainnet, simulate on
 DRYRUN_SHOPPER=<pubkey> pnpm dryrun:scan <url> <id>  # wallet side of the transaction request, simulate only
 ```
 
-The integration tests (`tests/integration`) run the real service and route handlers against mocked CoinGecko and Jupiter and a fake RPC. Playwright E2E and localnet tests are not written yet (`pnpm test:e2e` and `pnpm localnet` are placeholders).
+The integration tests (`tests/integration`) run the real service and route handlers against mocked CoinGecko, Jupiter and PAJ (MSW) and a fake RPC. Test fakes live only in `tests/`. Playwright E2E tests are not written yet (`pnpm test:e2e` is a placeholder).
 
 ---
 
 ## Limits and known issues
 
-- Mainnet only for swaps; devnet works for direct USDC only. One demo merchant per deployment. No refunds.
+- Mainnet only. No refunds.
 - Needs a CoinGecko API key with on-chain endpoint access and a Jupiter key. (The checkout no longer calls the wallet-balances endpoint; check your plan covers the endpoints in the table above.)
-- The shopper needs a wallet app that supports Solana Pay transaction requests (for example Phantom or Solflare; confirm with a real scan before the demo). Real scans need the app on a public https URL.
+- The shopper needs a wallet app that supports Solana Pay transaction requests (for example Phantom or Solflare; confirm with a real scan before launch). Real scans need the app on a public https URL.
 - The amount shown before scanning is an estimate from CoinGecko prices; the exact amount is fixed when the wallet scans and is shown in the wallet before approval.
-- The in-process rate limiter is best-effort on serverless; use the Upstash store for a deployed demo.
+- The per-IP rate limiter is in-process (best-effort on serverless); sign-in code sends are limited through Redis.
 - No real mainnet payment, and no real wallet scan, has gone through this build yet. The mainnet dry run and the manual smoke test are the owner's steps in `docs/human-steps.md`.
 
 ---
