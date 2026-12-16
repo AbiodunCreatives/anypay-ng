@@ -12,7 +12,7 @@ export default function BankPage() {
   const [changing, setChanging] = useState(false);
   const bank = data?.merchant.bank;
   return (
-    <MerchantFrame nav="bank" title="Bank account" demo={data?.demoPayouts}>
+    <MerchantFrame nav="bank" title="Bank account">
       {!data ? <div className={m.empty}><span className={m.spin} style={{ display: "inline-block" }} aria-label="Loading" /></div> : changing || !bank ? (
         <div className={m.card} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div><h2 className={m.h2}>{bank ? "Change your account" : "Add your bank account"}</h2><p className={m.small} style={{ marginTop: 4 }}>We&apos;ll check the new account name before anything changes.</p></div>

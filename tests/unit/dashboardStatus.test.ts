@@ -59,7 +59,7 @@ describe("dashboard summary", () => {
     expect(r.countToday).toBe(2);
     expect(r.payments.map((p) => p.id)).toEqual(["c", "b", "a", "d"]);
     expect(r.payments.find((p) => p.id === "a")?.status).toBe("naira_sent");
-    expect(r.payments.find((p) => p.id === "a")?.payout).toMatchObject({ demo: true, accountLast4: "4821" });
+    expect(r.payments.find((p) => p.id === "a")?.payout).toMatchObject({ accountLast4: "4821" });
   });
   it("tracks naira in transit and payouts needing attention", () => {
     const t = Date.parse("2026-12-05T10:00:00+01:00");

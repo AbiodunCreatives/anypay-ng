@@ -11,7 +11,7 @@ export type Payment = {
   usdcTargetAtomic: string; // bigint as string
   rate: {
     fiatPerUsdc: string;
-    source: "coingecko:/simple/price usd-coin" | "demo:fixed-rate";
+    source: "coingecko:/simple/price usd-coin";
     lastUpdatedAt: number; // unix seconds from CoinGecko
     fetchedAt: number; // unix seconds when we fetched it
   };
@@ -27,11 +27,6 @@ export type Payment = {
   /** Set when the payment was created by a signed-in merchant (absent for the single-merchant admin flow). */
   merchantId?: string;
   note?: string;
-  /** Hosted demo only: shop name carried in the signed payment token. */
-  demoMerchantName?: string;
-  /** Hosted demo: merchant payout bank, carried in the signed token. */
-  bankName?: string;
-  accountLast4?: string;
   /** unix ms when the payment was verified on-chain */
   paidAt?: number;
   /** Naira payout order (PAJ Cash offramp). `mode: "mock"` means simulated: no money moves. */
@@ -109,10 +104,8 @@ export type PublicPayment = {
   paidAt?: number;
   /** true when the merchant is paid out in naira to a bank account */
   settlesToBank?: boolean;
-  /** true while naira payouts are simulated (PAYOUTS_MODE=mock) */
-  payoutsDemo?: boolean;
   /** Present when the merchant is paid out in naira. `demo: true` means the payout is simulated. */
   payout?: PublicPayout;
 };
 
-export type PublicPayout = { status: PayoutStatus; demo: boolean; bankName: string; accountLast4: string };
+export type PublicPayout = { status: PayoutStatus; bankName: string; accountLast4: string };

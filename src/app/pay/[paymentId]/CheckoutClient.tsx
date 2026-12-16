@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { TokenListItem, PendingQuote } from "@/lib/payments/service";
-import { DemoBadge } from "@/components/merchant/MerchantFrame";
 import { describePayment, payoutStepLabel } from "@/lib/checkout/copy";
 import { AppShell } from "@/components/AppShell";
 import { Attribution } from "@/components/Attribution";
@@ -51,7 +50,6 @@ function useNow(active: boolean) {
 export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   const [tokens, setTokens]         = useState<TokenListItem[] | null>(null);
   const [tokenError, setTokenError] = useState<string | null>(null);
-  const [simBusy, setSimBusy] = useState(false);
   const router = useRouter();
   const [reloadKey, setReloadKey]   = useState(0);
   const [extraMint, setExtraMint]   = useState<string | null>(null);
@@ -98,17 +96,6 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   }, [payment.id, reloadKey, extraMint]);
 
   
-  const canSimulate = payment.payoutsDemo || payment.rate.source === "demo:fixed-rate";
-  async function simulate() {
-    if (simBusy) return;
-    setSimBusy(true);
-    try {
-      const r = await fetch(`/api/payments/${payment.id}/simulate`, { method: "POST" });
-      const d = await r.json().catch(() => ({})) as { id?: string; error?: { code: string } };
-      if (!r.ok || !d.id) { setTokenError(errorCopy(d.error?.code)); setSimBusy(false); return; }
-      router.replace(`/pay/${d.id}`);
-    } catch { setTokenError("We couldn't simulate the payment. Try again."); setSimBusy(false); }
-  }
 
   const selected = useMemo(() => tokens?.find((t) => t.mint === selectedMint) ?? null, [tokens, selectedMint]);
   const view = checkoutView({
@@ -181,7 +168,6 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   if (status === "confirmed") {
     return (
       <AppShell cluster={cluster}>
-        {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
         <div className={`${s.card} ${s.cardFlush}`}>
           <div className={s.success}>
             <div className={s.check} aria-hidden>
@@ -198,7 +184,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Paid on Solana</li>
                 <li className={`${s.tlItem} ${payout?.status === "COMPLETED" ? s.tlDone : s.tlActive}`}>
                   <span className={s.tlDot}>{payout?.status === "COMPLETED" ? "✓" : ""}</span>
-                  <span>{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo || payout?.demo })}{(payment.payoutsDemo || payout?.demo) && <span className={s.small} style={{ display: "block" }}>Demo: payout simulated, no real naira moved</span>}</span>
+                  <span>{payoutStepLabel({ settlesToBank: true })}</span>
                 </li>
               </ol>
             )}
@@ -235,14 +221,13 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
   const linkLeft = countdown(payment.expiresAt, now);
   const quoteLeft = pending ? countdown(pending.quoteExpiresAt, now) : null;
   const failedVerify = view === "failed" && failCode === "VERIFY_MISMATCH";
-  const copy = describePayment({ settlesToBank: payment.settlesToBank, demo: payment.payoutsDemo, fiat, usdc });
+  const copy = describePayment({ settlesToBank: payment.settlesToBank, fiat, usdc });
   const symbol = selected ? (sanitizeTokenString(selected.symbol, 10) || "?") : "";
   const estimate = selected?.estimateAtomic ? formatUnits(BigInt(selected.estimateAtomic), selected.decimals, 6) : null;
   const isUsdc = symbol === "USDC";
 
   return (
     <AppShell cluster={cluster}>
-      {payment.settlesToBank && payment.payoutsDemo && <div style={{ marginBottom: 12 }}><DemoBadge text="Demo: the shop's naira payout is simulated" /></div>}
       <div className={`${s.card} ${s.cardFlush}`}>
         {/* Amount hero */}
         <div className={s.hero}>
@@ -252,8 +237,8 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
           <div className={s.amountSub} style={{ fontSize: 13 }}>{copy.shopGets}</div>
           <details className={s.usdcHelp}><summary>What is USDC?</summary>A digital dollar. We swap your token to it for you, inside the same payment.</details>
           <div className={s.rateLine}>
-            {payment.rate.source === "demo:fixed-rate" ? "Demo rate" : "Live rate"}: 1 USDC = {rate} ·{" "}
-            {payment.rate.source !== "demo:fixed-rate" && <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>}
+            Live rate: 1 USDC = {rate} ·{" "}
+            <a href="https://www.coingecko.com/en/api?utm_source=anypay-ng&utm_medium=referral" target="_blank" rel="noopener noreferrer">Data by CoinGecko API</a>
           </div>
         </div>
 
@@ -290,13 +275,6 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                   onChange={(e) => setMintInput(e.target.value)} aria-label="Token mint address" maxLength={44} />
                 <button type="submit" className={`${s.btn} ${s.btnGhost} ${s.btnAuto}`}>Check</button>
               </form>
-              {canSimulate && (
-                <p style={{ marginTop: 16 }}>
-                  <button type="button" className={`${s.btn} ${s.btnGhost}`} onClick={simulate} disabled={simBusy}>
-                    {simBusy ? "Simulating…" : "Simulate payment (Demo)"}
-                  </button>
-                </p>
-              )}
               <Attribution />
             </div>
           )}
@@ -381,7 +359,7 @@ export function CheckoutClient({ payment, merchantName, cluster }: Props) {
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Approved in your wallet</li>
                 <li className={`${s.tlItem} ${s.tlDone}`}><span className={s.tlDot}>✓</span>Found on Solana</li>
                 <li className={`${s.tlItem} ${s.tlActive}`}><span className={s.tlDot} />Checking the merchant got {usdc} USDC</li>
-                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />{payoutStepLabel({ settlesToBank: true, demo: payment.payoutsDemo })}</li>}
+                {payment.settlesToBank && <li className={s.tlItem}><span className={s.tlDot} />{payoutStepLabel({ settlesToBank: true })}</li>}
               </ol>
             </div>
           )}

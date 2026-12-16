@@ -10,7 +10,7 @@ export default function OnboardingDonePage() {
   const { data } = useSummary(60_000);
   const bank = data?.merchant.bank;
   return (
-    <MerchantFrame demo={data?.demoPayouts}>
+    <MerchantFrame>
       <div className={m.stepper} aria-label="Step 3 of 3"><span className={`${m.stepperBar} ${m.stepperOn}`} /><span className={`${m.stepperBar} ${m.stepperOn}`} /><span className={`${m.stepperBar} ${m.stepperOn}`} /></div>
       <div className={m.success} style={{ marginTop: 6 }}>
         <Confetti />

@@ -4,14 +4,12 @@ import { createPaymentRequest } from "@/lib/ui/createPayment";
 import { formatFull, formatReference, formatWhen, isOnChainSignature } from "@/lib/ui/format";
 
 describe("buyer copy", () => {
-  it("never says merchant gets USDC for bank-settled shops, and labels demo", () => {
-    expect(describePayment({ settlesToBank: true, demo: true, fiat: "₦15,000", usdc: "10.37" }).shopGets).toMatch(/Demo/);
-    expect(describePayment({ settlesToBank: true, demo: false, fiat: "₦15,000", usdc: "10.37" }).shopGets).toBe("The shop receives ₦15,000 in its bank");
+  it("never says merchant gets USDC for bank-settled shops", () => {
+    expect(describePayment({ settlesToBank: true, fiat: "₦15,000", usdc: "10.37" }).shopGets).toBe("The shop receives ₦15,000 in its bank");
     expect(describePayment({ fiat: "₦15,000", usdc: "10.37" })).toMatchObject({ youPay: "You pay about 10.37 USDC", shopRow: "10.37 USDC" });
   });
-  it("payout step: hidden without a bank, labelled demo in mock mode", () => {
+  it("payout step: hidden without a bank, present with one", () => {
     expect(payoutStepLabel({})).toBeNull();
-    expect(payoutStepLabel({ settlesToBank: true, demo: true })).toContain("(demo)");
     expect(payoutStepLabel({ settlesToBank: true })).toBe("Naira sent to the merchant's bank");
   });
 });

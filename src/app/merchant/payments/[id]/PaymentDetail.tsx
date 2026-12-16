@@ -16,8 +16,8 @@ import { formatUsdc } from "@/lib/money/format";
 import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
 import type { PaymentStatus } from "@/lib/payments/stateMachine";
 
-export function PaymentDetail({ payment, url, businessName, bank, demo, cluster }: {
-  payment: PublicPayment; url: string; businessName: string; bank: { name: string; last4: string } | null; demo: boolean; cluster: string;
+export function PaymentDetail({ payment, url, businessName, bank, cluster }: {
+  payment: PublicPayment; url: string; businessName: string; bank: { name: string; last4: string } | null; cluster: string;
 }) {
   const [status, setStatus] = useState<PaymentStatus>(payment.status);
   const [payout, setPayout] = useState<PublicPayout | undefined>(payment.payout);
@@ -70,7 +70,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
   }
 
   return (
-    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"} demo={demo}>
+    <MerchantFrame back="/merchant" title={paid ? "Payment" : "Payment ready"}>
       {paid ? (
         <div className={m.success}>
           <Confetti />
@@ -95,7 +95,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
             <a className={m.btnBlack} href={wa} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={20} />WhatsApp</a>
             <button type="button" className={m.btnWhite} onClick={copy}><Icon name={copied ? "check" : "copy"} size={20} />{copied ? "Copied" : "Copy link"}</button>
           </div>
-          {demo && <button type="button" className={m.btnWhite} style={{ marginTop: 8 }} onClick={simulate} disabled={simBusy}>{simBusy ? "Simulating…" : "Simulate payment (Demo)"}</button>}
+
         </>
       )}
 
@@ -107,7 +107,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
           </div>
         )}
         <Timeline steps={merchantTimeline(view)} subs={{
-          2: bank ? `${bank.name} ••${bank.last4}${payout?.demo || (demo && !payout) ? " · Demo: simulated" : ""}` : undefined,
+          2: bank ? `${bank.name} ••${bank.last4}` : undefined,
         }} />
       </section>
 

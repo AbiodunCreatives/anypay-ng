@@ -6,5 +6,5 @@ export async function GET(req: Request) {
   const m = await requireMerchant(req);
   if (m instanceof Response) return m;
   const p = getPayouts();
-  return Response.json({ banks: await p.getBanks(), demo: p.mode === "mock" });
+  return Response.json({ banks: await p.getBanks() });
 }

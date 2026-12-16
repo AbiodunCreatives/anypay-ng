@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import m from "@/components/merchant/merchant.module.css";
-import { MerchantFrame, DemoBadge } from "@/components/merchant/MerchantFrame";
+import { MerchantFrame } from "@/components/merchant/MerchantFrame";
 import { PaymentList } from "@/components/merchant/PaymentList";
 import { Icon } from "@/components/Icon";
 import { useSummary } from "@/components/merchant/useSummary";
@@ -98,7 +98,6 @@ export default function DashboardPage() {
         <span className={m.avatar} aria-hidden>{initialsOf(merchant.businessName)}</span>
         <div><div className={m.welcomeSmall}>Welcome back</div><div className={m.welcomeName}>{merchant.businessName}</div></div>
       </header>
-      {data.demo && <DemoBadge text={data.demoPayouts ? "Demo mode: payouts are simulated" : "Demo mode"} />}
 
       <section className={m.gradCard} aria-label="Received today">
         <div className={m.gradTop}>

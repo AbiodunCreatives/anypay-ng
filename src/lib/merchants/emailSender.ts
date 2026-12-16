@@ -4,16 +4,14 @@ import type { CodeSender } from "./service";
 /**
  * Real OTP sender via Resend (https://resend.com).
  * Set RESEND_API_KEY in env to activate. RESEND_FROM defaults to "Rempa <noreply@rempa.app>".
- * Falls back to mockCodeSender if RESEND_API_KEY is not set.
  */
 export function makeEmailSender(): CodeSender {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM ?? "Rempa <noreply@rempa.app>";
-
   if (!apiKey) {
-    // No key — return mock so the app still starts; the UI will show the demo hint
-    return { demo: true, async send() { return { code: "123456" }; } };
+    throw new Error("RESEND_API_KEY is required. Set it in your environment variables.");
   }
+
+  const from = process.env.RESEND_FROM ?? "Rempa <noreply@rempa.app>";
 
   return {
     demo: false,

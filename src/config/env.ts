@@ -16,7 +16,7 @@ const serverSchema = z.object({
   MERCHANT_ADMIN_TOKEN: z.string().min(16),
   APP_ORIGIN: z.string().url().default("http://localhost:3000"),
   PAYMENTS_MODE: z.enum(["live", "fixture"]).default("live"),
-  PAYOUTS_MODE: z.enum(["mock", "paj"]).default("mock"), // mock = simulated naira payouts, labelled Demo in the UI
+  PAYOUTS_MODE: z.enum(["mock", "paj"]).default("mock"), // mock = simulated naira payouts
   PAJ_API_KEY: z.string().min(1).optional(),
   PAJ_WEBHOOK_SECRET: z.string().min(16).optional(),
   PAJ_BASE_URL: z.string().url().default("https://api.paj.cash/pub/v2"),
@@ -25,11 +25,6 @@ const serverSchema = z.object({
   UPSTASH_REDIS_REST_URL: z.string().url().optional(),
   UPSTASH_REDIS_REST_TOKEN: z.string().optional(),
   DRYRUN_SHOPPER: z.string().optional(),
-  /** "1" = hosted UI demo: fixed naira rate, no CoinGecko/Jupiter/RPC calls. Never for real money. */
-  DEMO_PRICING: z.enum(["0", "1"]).default("0"),
-  /** "1" = hosted demo: code 123456 works for any email, state lives in signed cookies/URL tokens. */
-  DEMO_AUTH: z.enum(["0", "1"]).default("0"),
-  DEMO_HMAC_SECRET: z.string().min(16).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   RESEND_FROM: z.string().default("Rempa <noreply@rempa.app>"),
   OWNER_EMAIL: z.string().email().optional(),

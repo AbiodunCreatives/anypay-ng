@@ -33,9 +33,6 @@ import { MAINNET_CATALOG, DEVNET_CATALOG, type CatalogToken } from "@/config/tok
 
 // ── Create Payment ────────────────────────────────────────────────────────────
 
-/** Placeholder rate for the hosted demo only (DEMO_PRICING=1). Not a market price. */
-const DEMO_NGN_PER_USDC = 1450;
-
 export async function createPayment(opts: {
   fiatCurrency: string;
   fiatAmount: string;
@@ -43,9 +40,6 @@ export async function createPayment(opts: {
   /** set when a signed-in merchant creates the link */
   merchantId?: string;
   note?: string;
-  merchantName?: string;
-  bankName?: string;
-  accountLast4?: string;
 }): Promise<Payment> {
   const store = await getStore();
 
@@ -61,8 +55,7 @@ export async function createPayment(opts: {
   // Validate currency
   const fiat = opts.fiatCurrency.toLowerCase();
   if (!isFiatAllowed(fiat)) throw Object.assign(new Error("CURRENCY_NOT_ALLOWED"), { currency: fiat });
-  const demo = env.DEMO_PRICING === "1";
-  const supported = demo ? ["ngn"] : await getSupportedCurrencies();
+  const supported = await getSupportedCurrencies();
   if (!supported.includes(fiat)) throw Object.assign(new Error("CURRENCY_NOT_SUPPORTED"), { currency: fiat });
 
   // Validate amount
@@ -70,22 +63,19 @@ export async function createPayment(opts: {
   if (!amountResult.ok) throw Object.assign(new Error(amountResult.code), { detail: amountResult.detail });
 
   // Get live fiat rate
-  const rate = demo
-    ? { fiatPerUsdc: new Decimal(DEMO_NGN_PER_USDC), lastUpdatedAt: Math.floor(Date.now() / 1000), fetchedAt: Math.floor(Date.now() / 1000) }
-    : await getFiatRate(fiat);
+  const rate = await getFiatRate(fiat);
 
   // Compute USDC target (rounded up)
   const usdcTargetAtomic = fiatToUsdcAtomic(amountResult.amount, rate.fiatPerUsdc);
 
   // Check merchant USDC ATA exists
-  const rpc = demo ? null : getRpc();
+  const rpc = getRpc();
   const [merchantUsdcAta] = await findAssociatedTokenPda({
     owner: address(env.MERCHANT_WALLET),
     mint: address(env.USDC_MINT),
     tokenProgram: TOKEN_PROGRAM_ADDRESS,
   });
   try {
-    if (!rpc) throw new Error("DEMO_SKIP");
     const ataInfo = await rpc.getAccountInfo(merchantUsdcAta, { commitment: "confirmed", encoding: "base64" }).send();
     if (ataInfo.value === null) {
       throw new Error("MERCHANT_NOT_READY");
@@ -93,13 +83,12 @@ export async function createPayment(opts: {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (msg === "MERCHANT_NOT_READY") throw e;
-    if (msg !== "DEMO_SKIP") 
     console.error("[MERCHANT_NOT_READY] ATA check failed:", msg);
-    if (msg !== "DEMO_SKIP") throw new Error("MERCHANT_NOT_READY");
+    throw new Error("MERCHANT_NOT_READY");
   }
 
   const now = Date.now();
-  let payment: Payment = {
+  const payment: Payment = {
     id: nanoid(22),
     merchantWallet: env.MERCHANT_WALLET,
     fiatCurrency: fiat,
@@ -108,7 +97,7 @@ export async function createPayment(opts: {
     usdcTargetAtomic: usdcTargetAtomic.toString(),
     rate: {
       fiatPerUsdc: rate.fiatPerUsdc.toString(),
-      source: demo ? "demo:fixed-rate" : "coingecko:/simple/price usd-coin",
+      source: "coingecko:/simple/price usd-coin",
       lastUpdatedAt: rate.lastUpdatedAt,
       fetchedAt: rate.fetchedAt,
     },
@@ -120,28 +109,20 @@ export async function createPayment(opts: {
     attempts: [],
     ...(opts.merchantId ? { merchantId: opts.merchantId } : {}),
     ...(opts.note ? { note: opts.note } : {}),
-    ...(opts.merchantName ? { demoMerchantName: opts.merchantName } : {}),
-    ...(opts.bankName ? { bankName: opts.bankName } : {}),
-    ...(opts.accountLast4 ? { accountLast4: opts.accountLast4 } : {}),
   };
 
-  if ((await import("@/lib/demo/token")).isHostedDemo()) {
-    const { signPayment, inflatePayment, compactPayment } = await import("@/lib/demo/token");
-    const id = signPayment(payment, payment.demoMerchantName);
-    payment = inflatePayment(id, compactPayment(payment, payment.demoMerchantName));
-  }
   await store.setPayment(payment);
   return payment;
 }
 
 // ── Get Public Payment View ───────────────────────────────────────────────────
 
-export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME, payoutsDemo = false): PublicPayment {
+export function toPublicPayment(payment: Payment, merchantName: string = env.MERCHANT_NAME): PublicPayment {
   return {
     id: payment.id,
     merchantName,
     ...(payment.note ? { note: payment.note } : {}),
-    ...(payment.merchantId ? { settlesToBank: true, payoutsDemo } : {}),
+    ...(payment.merchantId ? { settlesToBank: true } : {}),
     ...(payment.paidAt ? { paidAt: payment.paidAt } : {}),
     ...(payment.payout ? { payout: toPublicPayout(payment.payout) } : {}),
     fiatCurrency: payment.fiatCurrency,
