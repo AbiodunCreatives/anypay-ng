@@ -1,13 +1,12 @@
 import type { PaymentStore } from "./interface";
-import type { Payment, Attempt } from "../types";
+import type { Payment } from "../types";
 
 /**
  * In-memory store for tests. Not safe for concurrent use across processes.
  */
 export class MemoryStore implements PaymentStore {
   private payments = new Map<string, Payment>();
-  private attempts = new Map<string, Attempt>();
-  private byIdempotency = new Map<string, string>(); // key -> paymentId
+  private byIdempotency = new Map<string, string>();
   private locks = new Map<string, { resolve: () => void; promise: Promise<void> }>();
 
   async getPayment(id: string): Promise<Payment | null> {
@@ -25,14 +24,6 @@ export class MemoryStore implements PaymentStore {
     const id = this.byIdempotency.get(key);
     if (!id) return null;
     return this.payments.get(id) ?? null;
-  }
-
-  async getAttempt(id: string): Promise<Attempt | null> {
-    return this.attempts.get(id) ?? null;
-  }
-
-  async setAttempt(attempt: Attempt): Promise<void> {
-    this.attempts.set(attempt.id, attempt);
   }
 
   private kv = new Map<string, { value: unknown; exp: number | null }>();
@@ -70,7 +61,6 @@ export class MemoryStore implements PaymentStore {
   /** Test helper: clear all state */
   clear() {
     this.payments.clear();
-    this.attempts.clear();
     this.byIdempotency.clear();
     this.locks.clear();
     this.kv.clear();

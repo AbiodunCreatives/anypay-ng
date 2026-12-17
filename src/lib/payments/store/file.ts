@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { PaymentStore } from "./interface";
-import type { Payment, Attempt } from "../types";
+import type { Payment } from "../types";
 
 const DATA_DIR = join(process.cwd(), ".data");
 
@@ -44,14 +44,6 @@ export class FileStore implements PaymentStore {
     const ref = await readJson<{ id: string }>(join(DATA_DIR, `idem-${key}.json`));
     if (!ref) return null;
     return this.getPayment(ref.id);
-  }
-
-  async getAttempt(id: string): Promise<Attempt | null> {
-    return readJson<Attempt>(join(DATA_DIR, `attempt-${id}.json`));
-  }
-
-  async setAttempt(attempt: Attempt): Promise<void> {
-    await writeJson(join(DATA_DIR, `attempt-${attempt.id}.json`), attempt);
   }
 
   private kvPath(key: string): string {

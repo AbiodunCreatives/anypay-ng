@@ -8,7 +8,6 @@ const DEMO_NAMES = [
   "CHIDI OKAFOR", "TEMITOPE ADEWALE", "IBRAHIM MUSA STORES", "NGOZI EZE",
 ];
 
-/** How long a simulated payout sits in PROCESSING before COMPLETED (ms). */
 export const MOCK_PROCESSING_MS = 1_000;
 export const MOCK_COMPLETE_MS = 8_000;
 
@@ -17,7 +16,6 @@ export function mockAccountName(accountNumber: string): string {
   return DEMO_NAMES[h[0] % DEMO_NAMES.length];
 }
 
-/** Deterministic demo behaviour: `…0000` is not found, `…9999` simulates the bank lookup being down. */
 export function mockResolve(bankCode: string, accountNumber: string): ResolveResult {
   if (!DEMO_BANKS.some((b) => b.code === bankCode) || !/^\d{10}$/.test(accountNumber)) return { ok: false, code: "INVALID" };
   if (accountNumber.endsWith("0000")) return { ok: false, code: "NOT_FOUND" };
@@ -38,23 +36,29 @@ export class MockPayouts implements PayoutsProvider {
   async getBanks() { return DEMO_BANKS; }
 
   async resolveAccount(input: { bankCode: string; accountNumber: string }): Promise<ResolveResult> {
-    await new Promise((r) => setTimeout(r, 450)); // feels like a real lookup
+    await new Promise((r) => setTimeout(r, 450));
     return mockResolve(input.bankCode, input.accountNumber);
   }
 
   async createOfframpOrder(input: OfframpOrderInput): Promise<OfframpOrder> {
     const r = mockResolve(input.bankCode, input.accountNumber);
     if (!r.ok) throw new Error(`PAYOUT_${r.code}`);
+    // Mock: simulate ~1650 NGN/USD rate, token is USDC so amount ≈ fiatAmount / 1650
+    const fiatNum = parseFloat(input.fiatAmount);
+    const tokenAmount = String((fiatNum / 1650).toFixed(6));
     return {
-      orderId: `demo_${createHash("sha256").update(input.referenceId).digest("hex").slice(0, 12)}`,
-      depositAddress: "DEMO-NO-REAL-ADDRESS",
+      orderId: `demo_${createHash("sha256").update(input.referenceId + input.mint).digest("hex").slice(0, 12)}`,
+      depositAddress: "DEMO_NO_REAL_ADDRESS_USE_MOCK_MODE",
+      tokenAmount,
+      fiatAmount: input.fiatAmount,
       accountName: r.accountName,
       status: "INIT",
     };
   }
 
-  async getOrderStatus(order: { orderId: string; status: PayoutStatus; createdAt: number }, now: number) {
-    return mockStatusAt(order.createdAt, now);
+  async getOrderStatus(order: { orderId: string; status: PayoutStatus; createdAt?: number }): Promise<PayoutStatus> {
+    const now = Date.now();
+    return mockStatusAt(order.createdAt ?? now - MOCK_COMPLETE_MS, now);
   }
 
   parseWebhook(): WebhookEvent {

@@ -6,7 +6,6 @@ import { checkRateLimit, getClientIp } from "@/lib/security/rateLimit";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!PAYMENT_ID_RE.test(id)) return errorResponse("INVALID_PAYMENT_ID", undefined, 400);
-
   if (!checkRateLimit(`status:${getClientIp(req)}`, 120).ok) return errorResponse("RATE_LIMITED", undefined, 429);
 
   try {

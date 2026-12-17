@@ -13,18 +13,11 @@ const CreatePaymentSchema = z.object({
   fiatCurrency: z.string().min(1).max(10),
   fiatAmount: z.string().min(1).max(20),
   note: z.string().trim().max(80).optional(),
-  // Buyer-initiated: pass the merchantId when paying via a static /p/[slug] link.
-  // On the hosted demo this may be a signed merchant token (what the QR encodes).
   merchantId: z.string().max(600).optional(),
-  // Alternative: a signed merchant token, independent of the id.
   merchantToken: z.string().max(600).optional(),
 });
 
 export async function POST(request: Request) {
-  // Three auth paths:
-  //  1. Signed-in merchant session cookie  → merchant dashboard "New payment"
-  //  2. Admin Bearer token                 → single-merchant API / merchant.html
-  //  3. merchantId in body                 → buyer paying via /p/[slug] static QR
   const auth = request.headers.get("authorization");
   const token = auth?.startsWith("Bearer ") ? auth.slice(7) : null;
   const sessionMerchant = token ? null : await merchantFromRequest(request);
@@ -36,12 +29,10 @@ export async function POST(request: Request) {
     return errorResponse("UNAUTHORIZED", undefined, 401);
   }
 
-  // Rate limit
   const ip = getClientIp(request);
   const rl = checkRateLimit(`create-payment:${ip}`, 10);
   if (!rl.ok) return errorResponse("RATE_LIMITED", undefined, 429);
 
-  // Idempotency key
   const idempotencyKey = request.headers.get("idempotency-key");
   if (!idempotencyKey) return errorResponse("MISSING_IDEMPOTENCY_KEY");
 
@@ -51,7 +42,6 @@ export async function POST(request: Request) {
   const parsed = CreatePaymentSchema.safeParse(body);
   if (!parsed.success) return errorResponse("INVALID_INPUT", parsed.error.message);
 
-  // Resolve the merchant: session > admin token > buyer-initiated merchantId/merchantToken
   let merchant: Merchant | null = sessionMerchant;
   if (!merchant && !verifyAdminToken(token)) {
     const buyerId = parsed.data.merchantId;
@@ -61,8 +51,6 @@ export async function POST(request: Request) {
         const store = await getStore();
         merchant = await store.getKV<Merchant>(`merchant:${buyerId}`);
         if (!merchant && isHostedDemo()) {
-          // On the hosted demo there is no merchant KV: the buyer may pass a signed
-          // merchant token, or the seeded demo merchant's slug.
           merchant = decodeMerchant(buyerId);
           if (!merchant && !isDemoToken(buyerId)) merchant = await getMerchantBySlug(buyerId);
         }
@@ -98,9 +86,7 @@ export async function POST(request: Request) {
     const code = e instanceof Error ? e.message : "UNKNOWN";
     if (code === "CURRENCY_NOT_ALLOWED" || code === "CURRENCY_NOT_SUPPORTED") return errorResponse(code, undefined, 422);
     if (code === "IDEMPOTENCY_KEY_REUSED") return errorResponse(code, undefined, 409);
-    if (code === "MERCHANT_NOT_READY") return errorResponse(code, undefined, 503);
     if (code.startsWith("AMOUNT")) return errorResponse(code, undefined, 422);
-    if (code === "RATE_STALE") return errorResponse(code, undefined, 503);
     console.error("createPayment error", e);
     return errorResponse("INTERNAL", code, 500);
   }

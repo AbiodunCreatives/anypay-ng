@@ -11,17 +11,15 @@ import { Confetti } from "@/components/merchant/Confetti";
 import { Icon } from "@/components/Icon";
 import { merchantStatus, merchantTimeline } from "@/lib/payouts/status";
 import { usePoll } from "@/lib/ui/usePoll";
-import { formatNaira, formatFull, formatReference, isOnChainSignature } from "@/lib/ui/format";
-import { formatUsdc } from "@/lib/money/format";
-import type { PublicPayment, PublicPayout } from "@/lib/payments/types";
+import { formatNaira, formatFull, formatReference } from "@/lib/ui/format";
+import type { PublicPayment, PublicOrder } from "@/lib/payments/types";
 import type { PaymentStatus } from "@/lib/payments/stateMachine";
 
-export function PaymentDetail({ payment, url, businessName, bank, demo, cluster }: {
-  payment: PublicPayment; url: string; businessName: string; bank: { name: string; last4: string } | null; demo: boolean; cluster: string;
+export function PaymentDetail({ payment, url, businessName, bank, demo }: {
+  payment: PublicPayment; url: string; businessName: string; bank: { name: string; last4: string } | null; demo: boolean;
 }) {
   const [status, setStatus] = useState<PaymentStatus>(payment.status);
-  const [payout, setPayout] = useState<PublicPayout | undefined>(payment.payout);
-  const [signature, setSignature] = useState(payment.paidSignature);
+  const [order, setOrder] = useState<PublicOrder | undefined>(payment.order);
   const [paidAt, setPaidAt] = useState(payment.paidAt);
   const router = useRouter();
   const [simBusy, setSimBusy] = useState(false);
@@ -37,33 +35,34 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
     } finally { setSimBusy(false); }
   }
 
-  const view = merchantStatus({ status, payout });
+  const payoutStatus = order?.status;
+  const view = merchantStatus({ status, payout: order ? { status: order.status } : undefined });
   const done = view === "naira_sent" || view === "failed" || view === "expired";
 
-  // Poll the same status endpoint the buyer's page uses (it also detects the on-chain payment), then the payout.
+  // Poll status until terminal
   const tick = useCallback(async (): Promise<boolean> => {
     try {
       const sr = await fetch(`/api/payments/${payment.id}/status`, { cache: "no-store" });
       if (!sr.ok) return false;
-      const st = (await sr.json()) as { status?: PaymentStatus; signature?: string };
+      const st = (await sr.json()) as { status?: PaymentStatus; order?: PublicOrder };
       if (!st.status) return false;
       setStatus(st.status);
-      if (st.signature) setSignature(st.signature);
+      if (st.order) setOrder(st.order);
       if (st.status === "confirmed") {
         setPaidAt((v) => v ?? Date.now());
-        const p = (await (await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" })).json()) as { payout?: PublicPayout | null };
-        if (p.payout) setPayout(p.payout);
+        // Refresh payout status from PAJ
+        const p = await fetch(`/api/payments/${payment.id}/payout`, { cache: "no-store" });
+        const pd = await p.json() as { payout?: { status: string } | null };
+        if (pd.payout && order) setOrder((o) => o ? { ...o, status: pd.payout!.status as typeof o.status } : o);
       }
       return true;
     } catch { return false; }
-  }, [payment.id]);
+  }, [payment.id, order]);
   usePoll(tick, { baseMs: 3000, enabled: !done });
 
   const fiat = formatNaira(payment.fiatAmount);
-  const usdc = formatUsdc(BigInt(payment.usdcTargetAtomic));
   const paid = view === "paid" || view === "naira_sent" || (view === "failed" && status === "confirmed");
-  const wa = `https://wa.me/?text=${encodeURIComponent(`Pay ${businessName} ${fiat}${payment.note ? ` for ${payment.note}` : ""} with any Solana token: ${url}`)}`;
-  const solscan = isOnChainSignature(signature) ? `https://solscan.io/tx/${signature}${cluster !== "mainnet" ? "?cluster=devnet" : ""}` : null;
+  const wa = `https://wa.me/?text=${encodeURIComponent(`Pay ${businessName} ${fiat}${payment.note ? ` for ${payment.note}` : ""}: ${url}`)}`;
 
   async function copy() {
     try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
@@ -107,7 +106,7 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
           </div>
         )}
         <Timeline steps={merchantTimeline(view)} subs={{
-          2: bank ? `${bank.name} ••${bank.last4}${payout?.demo || (demo && !payout) ? " · Demo: simulated" : ""}` : undefined,
+          2: bank ? `${bank.name} ••${bank.last4}${demo && !order ? " · Demo: simulated" : ""}` : undefined,
         }} />
       </section>
 
@@ -115,11 +114,11 @@ export function PaymentDetail({ payment, url, businessName, bank, demo, cluster 
         <section className={m.card} aria-label="Receipt">
           <div className={m.lines}>
             <div className={m.line}><span className={m.lineK}>Price</span><span className={m.lineV}>{fiat}</span></div>
-            <div className={m.line}><span className={m.lineK}>USDC received</span><span className={m.lineV}>{usdc} USDC</span></div>
-            <div className={m.line}><span className={m.lineK}>Rate</span><span className={m.lineV}>1 USDC = {formatNaira(payment.rate.fiatPerUsdc, 2)}</span></div>
+            {order && <div className={m.line}><span className={m.lineK}>Paid with</span><span className={m.lineV}>{order.symbol}</span></div>}
+            {order && <div className={m.line}><span className={m.lineK}>Tokens sent</span><span className={m.lineV}>{(Number(order.tokenAmount) / 10 ** order.decimals).toFixed(Math.min(order.decimals, 6))} {order.symbol}</span></div>}
+            {payment.rate && <div className={m.line}><span className={m.lineK}>Rate</span><span className={m.lineV}>1 USD ≈ {formatNaira(payment.rate.fiatPerUsdc, 2)}</span></div>}
             {paidAt && <div className={m.line}><span className={m.lineK}>Paid</span><span className={m.lineV}>{formatFull(paidAt)}</span></div>}
             <div className={m.line}><span className={m.lineK}>Reference</span><span className={`${m.lineV} ${m.mono}`}>{formatReference(payment.id)}</span></div>
-            {solscan && <div className={m.line}><span className={m.lineK}>Transaction</span><a className={m.link} href={solscan} target="_blank" rel="noopener noreferrer">Solscan ↗</a></div>}
           </div>
         </section>
       )}

@@ -12,7 +12,6 @@ type Props = {
   merchantId: string;
   merchantName: string;
   slug: string;
-  cluster: string;
 };
 
 const KEYS: Key[][] = [
@@ -22,7 +21,7 @@ const KEYS: Key[][] = [
   [".", "0", "back"],
 ];
 
-export function MerchantPayPage({ merchantId, merchantName, cluster }: Props) {
+export function MerchantPayPage({ merchantId, merchantName }: Props) {
   const router = useRouter();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,7 +64,7 @@ export function MerchantPayPage({ merchantId, merchantName, cluster }: Props) {
   }
 
   return (
-    <AppShell cluster={cluster}>
+    <AppShell>
       {/* Merchant identity */}
       <div className={p.identity}>
         <span className={p.avatar} aria-hidden>{initialsOf(merchantName)}</span>

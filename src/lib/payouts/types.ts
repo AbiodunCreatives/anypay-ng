@@ -7,37 +7,45 @@ export type ResolveResult =
   | { ok: false; code: "NOT_FOUND" | "UNAVAILABLE" | "INVALID" };
 
 export type OfframpOrderInput = {
-  /** our payment id, so PAJ webhooks can be matched back */
+  /** Our payment id, so PAJ webhooks can be matched back */
   referenceId: string;
   bankCode: string;
   accountNumber: string;
-  /** naira, decimal string */
+  /** Solana token mint address the buyer is paying with */
+  mint: string;
+  /** Naira amount, decimal string */
   fiatAmount: string;
+  /** Optional bank statement narration */
+  narration?: string;
 };
 
 export type OfframpOrder = {
   orderId: string;
-  /** Where the USDC must be sent for this order (PAJ deposit address). Mock mode returns a placeholder. */
+  /** Solana address the buyer sends tokens to */
   depositAddress: string;
+  /** Exact token amount the buyer must send (as a string to avoid float precision loss) */
+  tokenAmount: string;
+  /** Naira amount that will be paid out */
+  fiatAmount: string;
   accountName: string;
   status: PayoutStatus;
 };
 
-export type WebhookEvent = { orderId: string; status: PayoutStatus };
+export type WebhookEvent = {
+  orderId: string;
+  referenceId?: string;
+  status: PayoutStatus;
+};
 
 /**
- * Naira payout provider. Mirrors PAJ Cash v2 (https://api.paj.cash/pub/v2, `x-api-key` header):
- *  getBanks         -> GET  /bank
- *  resolveAccount   -> POST /bank-account/resolve (account name check)
- *  createOfframpOrder -> POST /offramp {bankCode, accountNumber, currency:"NGN", fiatAmount, mint, chain:"SOLANA", webhookURL, referenceId}
- *  parseWebhook     -> verifies the signed webhook; INIT -> PROCESSING -> COMPLETED | ERROR
+ * Naira payout provider backed by PAJ Cash v2.
+ * Base URL: https://api.paj.cash/pub/v2  —  x-api-key header.
  */
 export interface PayoutsProvider {
   readonly mode: "mock" | "paj";
   getBanks(): Promise<Bank[]>;
   resolveAccount(input: { bankCode: string; accountNumber: string }): Promise<ResolveResult>;
   createOfframpOrder(input: OfframpOrderInput): Promise<OfframpOrder>;
-  /** Poll-style status read (mock derives it from time; PAJ relies on webhooks and returns the stored value). */
-  getOrderStatus(order: { orderId: string; status: PayoutStatus; createdAt: number }, now: number): Promise<PayoutStatus>;
-  parseWebhook(rawBody: string, signature: string | null): WebhookEvent;
+  getOrderStatus(order: { orderId: string; status: PayoutStatus; createdAt?: number }): Promise<PayoutStatus>;
+  parseWebhook(rawBody: string, headers: { [k: string]: string | null | undefined }): WebhookEvent;
 }

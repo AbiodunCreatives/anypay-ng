@@ -1,93 +1,39 @@
 import { describe, it, expect } from "vitest";
-import {
-  transition,
-  IllegalTransitionError,
-  isExpirable,
-  isTerminal,
-  canStartAttempt,
-  type PaymentStatus,
-  type PaymentEvent,
-} from "@/lib/payments/stateMachine";
+import { transition, isTerminal, IllegalTransitionError, PAYMENT_STATUS, PAYMENT_EVENTS } from "@/lib/payments/stateMachine";
 
-// Every legal transition from the table
-const LEGAL: [PaymentStatus, PaymentEvent, PaymentStatus][] = [
-  ["created", "START_ATTEMPT", "quoting"],
-  ["created", "TTL_PASSED", "expired"],
-  ["created", "REFERENCE_FOUND", "submitted"],
-  ["quoting", "QUOTE_OK", "liquidity_check"],
-  ["quoting", "QUOTE_FAIL", "created"],
-  ["quoting", "TTL_PASSED", "expired"],
-  ["liquidity_check", "LIQ_PASS", "awaiting_signature"],
-  ["liquidity_check", "LIQ_STOP", "created"],
-  ["liquidity_check", "TTL_PASSED", "expired"],
-  ["awaiting_signature", "REFERENCE_FOUND", "submitted"],
-  ["awaiting_signature", "QUOTE_EXPIRED", "created"],
-  ["awaiting_signature", "QUOTE_REPLACED", "created"],
-  ["awaiting_signature", "TTL_PASSED", "expired"],
-  ["submitted", "CONFIRMED_VERIFIED", "confirmed"],
-  ["submitted", "TX_ERROR", "failed"],
-  ["failed", "START_ATTEMPT", "quoting"],
-  ["failed", "REFERENCE_FOUND", "submitted"],
-  ["failed", "TTL_PASSED", "expired"],
-];
-
-// Illegal transitions that must throw
-const ILLEGAL: [PaymentStatus, PaymentEvent][] = [
-  ["confirmed", "START_ATTEMPT"],
-  ["confirmed", "TTL_PASSED"],
-  ["expired", "START_ATTEMPT"],
-  ["expired", "TTL_PASSED"],
-  ["submitted", "TTL_PASSED"], // critical: submitted is never TTL-expired
-  ["submitted", "START_ATTEMPT"],
-  ["created", "CONFIRMED_VERIFIED"],
-  ["created", "TX_ERROR"],
-  ["quoting", "REFERENCE_FOUND"],
-  ["quoting", "CONFIRMED_VERIFIED"],
-  ["liquidity_check", "REFERENCE_FOUND"],
-  ["awaiting_signature", "TX_ERROR"],
-  ["awaiting_signature", "CONFIRMED_VERIFIED"],
-  ["failed", "CONFIRMED_VERIFIED"],
-  ["failed", "TX_ERROR"],
-  ["submitted", "REFERENCE_FOUND"],
-  ["confirmed", "REFERENCE_FOUND"],
-  ["expired", "REFERENCE_FOUND"],
-];
-
-describe("stateMachine.transition()", () => {
-  it.each(LEGAL)("legal: %s + %s => %s", (from, event, expected) => {
-    expect(transition(from, event)).toBe(expected);
+describe("PAJ payment state machine", () => {
+  it("legal transitions succeed", () => {
+    expect(transition("created", "ORDER_CREATED")).toBe("awaiting_payment");
+    expect(transition("created", "TTL_PASSED")).toBe("expired");
+    expect(transition("awaiting_payment", "PAJ_COMPLETED")).toBe("confirmed");
+    expect(transition("awaiting_payment", "PAJ_ERROR")).toBe("failed");
+    expect(transition("awaiting_payment", "TTL_PASSED")).toBe("expired");
   });
 
-  it.each(ILLEGAL)("illegal: %s + %s throws", (from, event) => {
-    expect(() => transition(from, event)).toThrow(IllegalTransitionError);
-  });
-});
-
-describe("stateMachine helpers", () => {
-  it("isExpirable: returns true for all non-submitted, non-terminal, non-confirmed states", () => {
-    expect(isExpirable("created")).toBe(true);
-    expect(isExpirable("quoting")).toBe(true);
-    expect(isExpirable("liquidity_check")).toBe(true);
-    expect(isExpirable("awaiting_signature")).toBe(true);
-    expect(isExpirable("failed")).toBe(true);
-    expect(isExpirable("submitted")).toBe(false); // critical
-    expect(isExpirable("confirmed")).toBe(false);
-    expect(isExpirable("expired")).toBe(false);
+  it("illegal transitions throw IllegalTransitionError", () => {
+    expect(() => transition("confirmed", "ORDER_CREATED")).toThrow(IllegalTransitionError);
+    expect(() => transition("expired", "PAJ_COMPLETED")).toThrow(IllegalTransitionError);
+    expect(() => transition("failed", "PAJ_COMPLETED")).toThrow(IllegalTransitionError);
+    expect(() => transition("created", "PAJ_COMPLETED")).toThrow(IllegalTransitionError);
   });
 
-  it("isTerminal: confirmed and expired are terminal", () => {
+  it("terminal states: confirmed, failed, expired", () => {
     expect(isTerminal("confirmed")).toBe(true);
+    expect(isTerminal("failed")).toBe(true);
     expect(isTerminal("expired")).toBe(true);
-    expect(isTerminal("failed")).toBe(false);
-    expect(isTerminal("submitted")).toBe(false);
+    expect(isTerminal("created")).toBe(false);
+    expect(isTerminal("awaiting_payment")).toBe(false);
   });
 
-  it("canStartAttempt: only created and failed", () => {
-    expect(canStartAttempt("created")).toBe(true);
-    expect(canStartAttempt("failed")).toBe(true);
-    expect(canStartAttempt("submitted")).toBe(false);
-    expect(canStartAttempt("confirmed")).toBe(false);
-    expect(canStartAttempt("expired")).toBe(false);
-    expect(canStartAttempt("quoting")).toBe(false);
+  it("all statuses and events are defined", () => {
+    expect(PAYMENT_STATUS).toContain("created");
+    expect(PAYMENT_STATUS).toContain("awaiting_payment");
+    expect(PAYMENT_STATUS).toContain("confirmed");
+    expect(PAYMENT_STATUS).toContain("failed");
+    expect(PAYMENT_STATUS).toContain("expired");
+    expect(PAYMENT_EVENTS).toContain("ORDER_CREATED");
+    expect(PAYMENT_EVENTS).toContain("PAJ_COMPLETED");
+    expect(PAYMENT_EVENTS).toContain("PAJ_ERROR");
+    expect(PAYMENT_EVENTS).toContain("TTL_PASSED");
   });
 });

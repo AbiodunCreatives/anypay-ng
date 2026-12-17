@@ -9,7 +9,7 @@ import { vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import {
   generateKeyPair, getAddressFromPublicKey, getBase64Encoder, getBase64EncodedWireTransaction,
-  getTransactionDecoder, partiallySignTransaction, type Address,
+  getTransactionDecoder, getCompiledTransactionMessageDecoder, partiallySignTransaction, type Address,
 } from "@solana/kit";
 import { findAssociatedTokenPda, TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import tokensMultiSolUsdc from "../fixtures/coingecko/tokens-multi-sol-usdc.json";
@@ -17,6 +17,8 @@ import tokensMultiSoracat from "../fixtures/coingecko/tokens-multi-soracat.json"
 import tokenPriceSol from "../fixtures/coingecko/token-price-sol.json";
 
 export const SOL = "So11111111111111111111111111111111111111112";
+/** The merchant wallet set by tests/setup.ts — the fake RPC keys its native balance off this address. */
+export const MERCHANT_WALLET_ADDR = process.env.MERCHANT_WALLET ?? "11111111111111111111111111111112";
 export const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const SORACAT = "2g4LS3y2myPe6vj9wTvoBE1wKqxvhnZPoZA9QU9upump";
 export const THIN = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -31,6 +33,9 @@ export const rpcState = {
   tokens: [] as FakeTokenAccount[],
   merchantAtaExists: true,
   merchantBalance: 5_000_000n,
+  /** Devnet direct-SOL: the merchant's native balance and its simulated change. */
+  merchantSolLamports: 500_000_000n,
+  simSolDelta: 0n,
   simDelta: 0n, // set per test to the payment's usdcTargetAtomic
   simErr: null as unknown,
   sigStatus: null as null | { err: unknown; confirmationStatus: string },
@@ -50,6 +55,7 @@ export const sigsSpy = vi.fn();
 export function resetRpc() {
   Object.assign(rpcState, {
     solLamports: 2_000_000_000n, tokens: [], merchantAtaExists: true, merchantBalance: 5_000_000n,
+    merchantSolLamports: 500_000_000n, simSolDelta: 0n,
     simDelta: 0n, simErr: null, sigStatus: null, blockHeight: 1_000n, tx: null, refSigs: {}, txBySig: {}, mintDecimals: 6,
   });
   sigsSpy.mockClear();
@@ -79,9 +85,19 @@ export const fakeRpc = {
   getTokenAccountBalance: r(() => ({ value: { amount: rpcState.merchantBalance.toString() } })),
   simulateTransaction: r((wire: string, opts: { sigVerify: boolean }) => {
     simSpy(wire, opts);
+    // Native lamport balances for the direct-SOL path: decode the message, hand the merchant
+    // its simulated delta. (The USDC path reads the token account data below.)
+    let preBalances: bigint[] | null = null;
+    let postBalances: bigint[] | null = null;
+    try {
+      const tx = getTransactionDecoder().decode(getBase64Encoder().encode(wire));
+      const msg = getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+      preBalances = msg.staticAccounts.map((a: string) => (a === MERCHANT_WALLET_ADDR ? rpcState.merchantSolLamports : 1_000_000_000n));
+      postBalances = msg.staticAccounts.map((a: string) => (a === MERCHANT_WALLET_ADDR ? rpcState.merchantSolLamports + rpcState.simSolDelta : 1_000_000_000n));
+    } catch { /* undecodable: leave null */ }
     return {
       value: {
-        err: rpcState.simErr, logs: [], unitsConsumed: 120_000n,
+        err: rpcState.simErr, logs: [], unitsConsumed: 120_000n, preBalances, postBalances,
         accounts: [{ data: [tokenAccountBase64(rpcState.merchantBalance + rpcState.simDelta), "base64"] }],
       },
     };

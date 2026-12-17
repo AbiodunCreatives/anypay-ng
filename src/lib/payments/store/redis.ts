@@ -1,7 +1,7 @@
 import "server-only";
 import { Redis } from "@upstash/redis";
 import type { PaymentStore } from "./interface";
-import type { Payment, Attempt } from "../types";
+import type { Payment } from "../types";
 
 export class RedisStore implements PaymentStore {
   private redis: Redis;
@@ -32,14 +32,6 @@ export class RedisStore implements PaymentStore {
     const id = await this.redis.get<string>(`idem:${key}`);
     if (!id) return null;
     return this.getPayment(id);
-  }
-
-  async getAttempt(id: string): Promise<Attempt | null> {
-    return this.redis.get<Attempt>(`attempt:${id}`);
-  }
-
-  async setAttempt(attempt: Attempt): Promise<void> {
-    await this.redis.set(`attempt:${attempt.id}`, attempt, { ex: 86400 * 2 });
   }
 
   async getKV<T>(key: string): Promise<T | null> {

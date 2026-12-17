@@ -8,7 +8,6 @@ import { env } from "@/config/env";
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!PAYMENT_ID_RE.test(id)) return errorResponse("INVALID_PAYMENT_ID", undefined, 400);
-
   if (!checkRateLimit(`payment:${getClientIp(req)}`, 60).ok) return errorResponse("RATE_LIMITED", undefined, 429);
 
   const store = await getStore();

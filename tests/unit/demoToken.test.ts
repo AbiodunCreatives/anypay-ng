@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { compactPayment, decodePayment, inflatePayment, isHostedDemo, signMerchant, decodeMerchant, signPayment, signPayload, verifyPayload } from "@/lib/demo/token";
+import { compactPayment, decodePayment, inflatePayment, isHostedDemo, decodeMerchant, signPayment, signPayload, verifyPayload } from "@/lib/demo/token";
 import { startSignin, startSignup, verifySignup } from "@/lib/merchants/service";
 import type { Payment } from "@/lib/payments/types";
 
@@ -11,13 +11,21 @@ describe("demo tokens", () => {
     expect(verifyPayload(token.slice(0, -1) + "x")).toBeNull();
   });
 
-  it("signs and decodes a payment", () => {
-    const base = {
-      id: "x", merchantWallet: "11111111111111111111111111111112", fiatCurrency: "ngn", fiatAmount: "15000",
-      usdcMint: "mint", usdcTargetAtomic: "10344828", rate: { fiatPerUsdc: "1450", source: "demo:fixed-rate" as const, lastUpdatedAt: 1, fetchedAt: 1 },
-      status: "created" as const, createdAt: 1, priceLockedUntil: 2, expiresAt: 3, idempotencyKey: "k", attempts: [],
-      merchantId: "m1", note: "Phone case", bankName: "Zenith Bank", accountLast4: "4321",
-    } satisfies Payment;
+  it("signs and decodes a payment (PAJ model — no usdcTargetAtomic)", () => {
+    const base: Payment = {
+      id: "x",
+      fiatCurrency: "ngn",
+      fiatAmount: "15000",
+      status: "created",
+      createdAt: 1,
+      expiresAt: 3,
+      idempotencyKey: "k",
+      merchantId: "m1",
+      note: "Phone case",
+      bankName: "Zenith Bank",
+      accountLast4: "4321",
+      rate: { fiatPerUsdc: "1650", source: "paj:/pub/v2/rate", fetchedAt: 1 },
+    };
     const token = signPayment(base, "Funke Phones");
     const p = decodePayment(token);
     expect(p?.fiatAmount).toBe("15000");
@@ -26,7 +34,12 @@ describe("demo tokens", () => {
     expect(p?.bankName).toBe("Zenith Bank");
     expect(p?.accountLast4).toBe("4321");
     expect(p?.id).toBe(token);
-    expect(inflatePayment(token, compactPayment(base, "Funke Phones")).usdcTargetAtomic).toBe("10344828");
+    expect(p?.rate?.fiatPerUsdc).toBe("1650");
+    // compact + inflate round-trip
+    const compact = compactPayment(base, "Funke Phones");
+    const inflated = inflatePayment(token, compact);
+    expect(inflated.fiatAmount).toBe("15000");
+    expect(inflated.rate?.fiatPerUsdc).toBe("1650");
   });
 });
 

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { getMerchantBySlug } from "@/lib/merchants/service";
 import { isDemoToken, isHostedDemo, merchantSlugToken } from "@/lib/demo/token";
 import { MerchantPayPage } from "./MerchantPayPage";
-import { env } from "@/config/env";
 
 /** Signed merchant tokens are base64url — case-sensitive — so only normalise pretty slugs. */
 function normalizeSlug(raw: string): string {
@@ -28,7 +27,6 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       merchantId={payMerchantId}
       merchantName={merchant.businessName}
       slug={merchant.slug}
-      cluster={env.SOLANA_CLUSTER}
     />
   );
 }
